@@ -96,3 +96,4 @@ npm run dev
 ```
 
 This starts the backend (http://localhost:3001, restarts when you edit a file) and the frontend (http://localhost:5173) together. Lines are labelled `[api]` and `[web]`. Press Ctrl+C once to stop both. Open http://localhost:5173. (`scripts/dev.mjs`, no extra packages.)
+"# IQC-PORTAL" 
