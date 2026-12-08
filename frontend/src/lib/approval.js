@@ -1,0 +1,46 @@
+/**
+ * approval.js - THE SIGN-OFF STEPS (inspector -> executive -> manager) AS THE SCREENS SEE THEM
+ *
+ * Stages of one checksheet line (line.flow.stage):
+ *   draft -> submitted (inspector done) -> verified (executive signs) -> approved (manager signs)
+ * Any reviewer can send it back to draft with a reason. The same rules are enforced again on the server
+ * (backend/src/workflow.js), so these helpers only decide which buttons to show.
+ */
+export const ROLE_LABEL = { admin: 'Admin', manager: 'Manager', executive: 'Executive', inspector: 'Inspector', viewer: 'Viewer' };
+export const STAGES = ['draft', 'submitted', 'verified', 'approved'];
+export const STAGE_LABEL = { draft: 'Being inspected', submitted: 'Waiting for verification', verified: 'Waiting for approval', approved: 'Approved' };
+const LEVEL = { viewer: 0, inspector: 1, executive: 2, manager: 3, admin: 4 };
+export const atLeast = (role, min) => (LEVEL[role] ?? 0) >= LEVEL[min];
+
+export const stageOf = (line) => (line && line.flow && line.flow.stage) || 'draft';
+export const historyOf = (line) => (line && line.flow && line.flow.history) || [];
+export const lastEntry = (line) => historyOf(line).slice(-1)[0] || null;
+export const lastBy = (line, stage) => [...historyOf(line)].reverse().find((h) => h.stage === stage) || null;
+// text of the most recent "returned" note, only while the sheet is back in draft
+export const returnedNote = (line) => { const e = lastEntry(line); return stageOf(line) === 'draft' && e && e.stage === 'draft' && e.note ? e : null; };
+
+export const canKeyIn = (role, line) => (role === 'inspector' || role === 'admin') && stageOf(line) === 'draft';
+// which action the person can take now: 'submit' | 'verify' | 'approve' | null
+export function nextAction(role, line) {
+  const s = stageOf(line);
+  if (s === 'draft' && (role === 'inspector' || role === 'admin')) return 'submit';
+  if (s === 'submitted' && atLeast(role, 'executive')) return 'verify';
+  if (s === 'verified' && atLeast(role, 'manager')) return 'approve';
+  return null;
+}
+export const canReturn = (role, line) => {
+  const s = stageOf(line);
+  return (s === 'submitted' && atLeast(role, 'executive')) || (s === 'verified' && atLeast(role, 'manager')) || (s === 'approved' && role === 'admin');
+};
+
+// every checksheet that needs a sign-off, for the Approvals page and the menu badge
+export function sheetRows(inspections) {
+  const out = [];
+  (inspections || []).forEach((i) => (i.lines || []).forEach((l, idx) => {
+    if (l.category === 'similar' || !l.sheet) return;
+    out.push({ insp: i, line: l, idx, stage: stageOf(l), returned: !!returnedNote(l), key: i.id + '|' + idx });
+  }));
+  return out;
+}
+export const waitingFor = (role, row) => (row.stage === 'submitted' && atLeast(role, 'executive')) || (row.stage === 'verified' && atLeast(role, 'manager'));
+export const countWaiting = (inspections, role) => sheetRows(inspections).filter((r) => waitingFor(role, r) || (r.returned && (role === 'inspector' || role === 'admin'))).length;

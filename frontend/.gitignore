@@ -1,0 +1,4 @@
+# Folders/files that should not be uploaded to git: installed packages, build output, Mac junk file.
+node_modules
+dist
+.DS_Store

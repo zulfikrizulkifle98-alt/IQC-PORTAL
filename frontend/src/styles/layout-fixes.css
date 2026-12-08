@@ -1,0 +1,52 @@
+/**
+ * layout-fixes.css - SIDEBAR AND TOP BAR POSITIONING FIXES
+ *
+ * Loaded AFTER index.css (see main.jsx) so these rules win. They fix:
+ *  1. Sidebar taller than the screen: its bottom items (tools, Settings) overlapped or were cut off.
+ *     Now the sidebar scrolls inside itself and is a little wider so labels fit.
+ *  2. Menu labels wrapping into the arrow icon (icons never shrink, long words break nicely).
+ *  3. Menu open/close animation that was switched off by one rule, so groups snapped and blinked.
+ *  4. Links sliding sideways on hover, which looked like jitter next to the scroll bar.
+ *  5. Top bar: company name and the clock colliding on tablets and narrow windows.
+ * Nothing here changes colours or the printed checksheet.
+ */
+
+/* ---------- 1. sidebar (desktop) ---------- */
+@media (min-width: 768px) {
+  aside.sticky {
+    width: 16.5rem;
+    height: 100vh; height: 100dvh;          /* dvh = real visible height on phones/tablets */
+    overflow-x: hidden; overflow-y: auto;   /* scroll inside the sidebar instead of overlapping */
+    overscroll-behavior: contain;           /* scrolling the menu never scrolls the page behind it */
+    scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .28) transparent;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+  aside.sticky > * { flex-shrink: 0; }      /* parts keep their size; the sidebar scrolls instead */
+  aside.sticky > .mt-auto { padding-top: 1rem; }
+  aside.sticky::-webkit-scrollbar { width: 6px; }
+  aside.sticky::-webkit-scrollbar-thumb { background: rgb(255 255 255 / .25); border-radius: 6px; }
+}
+
+/* ---------- 2. labels never run into icons ---------- */
+.fxn-item, .fxn-head { line-height: 1.25; min-width: 0; }
+.fxn-item svg, .fxn-head svg { flex-shrink: 0; }
+.fxn-item span, .fxn-head span, .fxn-kid span { min-width: 0; overflow-wrap: anywhere; }
+.fxn-kid { line-height: 1.25; }
+
+/* ---------- 3. smooth open / close ---------- */
+.fxn .fxn-kids { transition: grid-template-rows .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s !important; }
+.fxn .fxn-group.open > .fxn-kids { transition: grid-template-rows .28s cubic-bezier(.2, .8, .2, 1), visibility 0s !important; }
+.fxn .fxn-head svg:last-child { transition: transform .25s ease !important; }
+.fxn .fxn-kid { opacity: 1 !important; transform: none !important; transition: background .15s, color .15s !important; }
+
+/* ---------- 4. no sideways sliding on hover ---------- */
+html.fx-on aside nav a:hover { transform: none; }
+
+/* ---------- 5. top bar ---------- */
+.fxc-top { flex-wrap: wrap; row-gap: .15rem; column-gap: 1rem; }
+.fxc-top-name { min-width: 0; flex: 1 1 16rem; }
+.fxc-top-clock { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .fxc-top { padding-left: 1.25rem; padding-right: 1.25rem; }
+  .fxc-top-clock { flex-direction: row; align-items: baseline; gap: .6rem; }
+}

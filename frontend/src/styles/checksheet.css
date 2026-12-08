@@ -1,0 +1,43 @@
+/**
+ * checksheet.css - EXTRA STYLES FOR THE BACKING MATERIAL LAYOUT
+ *
+ * Most checksheet styles are inside index.css. This file only adds the backing material form
+ * (FR-QM-016(a)): the sketch box sits on the left and the checkpoints a-j on the right in ONE column.
+ */
+.iqc .vis-split { display: flex; align-items: stretch; border: 1px solid var(--line); border-top: 0; }
+.iqc .vis-split .sketch-side { flex: 1 1 50%; margin: 0; border: 0; border-right: 1px solid var(--line); }
+.iqc .vis-split .sketch-side .sketch-body { min-height: 100%; justify-content: center; }
+.iqc .vis-split .vis-side { flex: 1 1 50%; min-width: 0; }
+.iqc .vis-split .samp { border-top: 0; border-left: 0; border-right: 0; }
+.iqc .vis-split table.vis { border-left: 0; border-right: 0; border-bottom: 0; }
+.iqc table.vis.vis-one .w-cp { width: 20%; }
+/* the sampling bar is wider than half a page: let it wrap onto two lines, and keep the table inside its half */
+.iqc .vis-split { overflow: hidden; }
+.iqc .vis-split .samp { flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.iqc .vis-split .samp-cell { white-space: normal; border-bottom: 0; }
+.iqc .vis-split .samp-cell.grow { flex: 1 0 auto; justify-content: flex-start; }
+.iqc .vis-split table.vis { table-layout: fixed; width: 100%; }
+.iqc table.vis.vis-one .w-no { width: 9%; }
+.iqc table.vis.vis-one .w-cp { width: 21%; }
+.iqc table.vis.vis-one .w-n { width: 9%; }
+.iqc table.vis.vis-one .w-res { width: 13%; }
+
+/* ---------- LANDSCAPE FORMS (fibre, backing material) ----------
+ * Same stacked layout as the paper/Excel form, but the page is A4 landscape. The form is 1100px wide, which
+ * fills the width of a landscape page at this zoom. Child part stays portrait. */
+.iqc.land { width: 1500px; page: land; }
+@page land { size: A4 landscape; margin: 7mm; }
+@media print {
+  .sheet-wrap.land { zoom: 0.66 !important; }
+}
+.iqc table.appr tr.tall td { height: 22px; }
+
+/* child part sketch box: default strip drawing on the left, "S = Datum Line" bottom right (as on the Excel form) */
+.iqc .sketch-default { position: relative; min-height: 210px; align-items: flex-start; }
+.iqc .sketch-default .sketch-svg { width: 60px; height: auto; margin-left: 4px; }
+.iqc .sketch-default .photo { flex: 1; }
+.iqc .sketch-default .datum { position: absolute; right: 24px; bottom: 8px; font-size: 12px; }
+
+.iqc table.appr td.m { text-align: center; font-size: 11px; }
+.iqc table.appr td.m.off { background: #d9d9d9; }
+.iqc table.appr td.m.ng { color: #c0392b; font-weight: 700; }

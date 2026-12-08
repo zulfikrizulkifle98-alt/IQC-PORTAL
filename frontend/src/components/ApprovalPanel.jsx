@@ -1,0 +1,115 @@
+/**
+ * ApprovalPanel.jsx - SIGN-OFF STEPS OF ONE CHECKSHEET (top of the checksheet page)
+ *
+ * Shows where the checksheet is:  Inspected -> Verified -> Approved  (who and when for each step), and
+ * only the button that the logged-in person's role is allowed to use:
+ *   inspector  : "Submit for verification"  (when the inspection is finished and signed)
+ *   executive+ : "Verify and sign"          (or "Return to inspector" with a reason)
+ *   manager+   : "Approve and sign"         (or "Return" with a reason)
+ *   admin      : can also reopen an approved checksheet
+ * The server checks the same rules again (backend/src/workflow.js), so this panel cannot be used to cheat.
+ * Names come from the login account, they are not typed. Styles: styles/widgets.css (apv-*).
+ */
+import { useState } from 'react';
+import { Check, CornerUpLeft, Send } from 'lucide-react';
+import { useAuth } from '../api/authContext';
+import { useStore } from '../store/useStore';
+import { SigPad } from '../extras';
+import { today } from '../lib/utils';
+import { STAGE_LABEL, canReturn, historyOf, lastBy, nextAction, returnedNote, stageOf } from '../lib/approval';
+import { btnGhost, btnPrimary, inputCls } from './styles';
+import '../styles/widgets.css';
+
+const STEPS = [['submitted', 'Inspected'], ['verified', 'Verified'], ['approved', 'Approved']];
+const RANK = { draft: 0, submitted: 1, verified: 2, approved: 3 };
+const fmt = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }); };
+
+export default function ApprovalPanel({ insp, line, sheet, ready }) {
+  const { user } = useAuth();
+  const updateLine = useStore((s) => s.updateLine);
+  const stage = stageOf(line);
+  const action = nextAction(user.role, line);
+  const [sig, setSig] = useState('');
+  const [note, setNote] = useState('');
+  const [returning, setReturning] = useState(false);
+  const [msg, setMsg] = useState('');
+  const me = user.name || user.username;
+  const back = returnedNote(line);
+
+  const stamp = (to, extraSheet, noteText) => {
+    const entry = { stage: to, by: user.username, name: me, at: new Date().toISOString(), ...(noteText ? { note: noteText } : {}) };
+    updateLine(insp.id, line.partNumber, { sheet: { ...sheet, ...extraSheet }, flow: { stage: to, history: [...historyOf(line), entry] } });
+    setSig(''); setNote(''); setReturning(false); setMsg('');
+  };
+
+  const go = () => {
+    setMsg('');
+    if (action === 'submit') {
+      if (!ready) return setMsg('Finish the inspection first: every required piece and measurement must be keyed in.');
+      if (!(sheet.checkedBy && sheet.checkedBy.sig)) return setMsg('Draw your signature under "Checked by" in the Key in tab first.');
+      return stamp('submitted', { checkedBy: { name: me, date: today(), sig: sheet.checkedBy.sig } });
+    }
+    const own = action === 'verify' ? lastBy(line, 'submitted') : lastBy(line, 'verified');
+    if (user.role !== 'admin' && own && own.by === user.username) return setMsg(action === 'verify' ? 'You submitted this checksheet, so another person must verify it.' : 'You verified this checksheet, so another person must approve it.');
+    if (!sig) return setMsg('Draw your signature first.');
+    if (action === 'verify') return stamp('verified', { verifiedBy: { name: me, date: today(), sig } });
+    return stamp('approved', { approvedBy: { name: me, date: today(), sig } });
+  };
+
+  const sendBack = () => {
+    if (!note.trim()) return setMsg('Write the reason for returning it.');
+    stamp('draft', { verifiedBy: { name: '', date: '' }, approvedBy: { name: '', date: '' } }, note.trim());
+  };
+
+  const label = { submit: 'Submit for verification', verify: 'Verify and sign', approve: 'Approve and sign' }[action];
+  const waiting = !action && stage !== 'draft' && stage !== 'approved';
+  const waitText = stage === 'submitted' ? 'An executive (or above) must verify it next.' : 'A manager (or above) must approve it next.';
+
+  return (
+    <section className="apv no-print" aria-label="Sign-off">
+      <ol className="apv-steps">
+        {STEPS.map(([key, name]) => {
+          const done = RANK[stage] >= RANK[key];
+          const e = lastBy(line, key);
+          return (
+            <li key={key} className={'apv-step' + (done ? ' done' : '') + (RANK[stage] + 1 === RANK[key] ? ' now' : '')}>
+              <span className="apv-dot">{done ? <Check size={14} /> : RANK[key]}</span>
+              <span className="apv-txt"><b>{name}</b><small>{done && e ? `${e.name || e.by} · ${fmt(e.at)}` : RANK[stage] + 1 === RANK[key] ? 'Next' : 'Not yet'}</small></span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="apv-state"><b>{STAGE_LABEL[stage]}</b>{waiting && <span> {waitText}</span>}{stage === 'approved' && <span> This checksheet is locked.</span>}</div>
+
+      {back && <div className="apv-returned" role="status"><CornerUpLeft size={15} /><span><b>Returned by {back.name || back.by}:</b> {back.note}</span></div>}
+      {stage === 'draft' && !action && <p className="apv-note">Only an inspector can key in this checksheet. It will appear here for sign-off once submitted.</p>}
+
+      {(action === 'verify' || action === 'approve') && (
+        <div className="apv-sign">
+          <div className="apv-who">Signing as <b>{me}</b> ({user.role})</div>
+          <SigPad value={sig} label={action === 'verify' ? 'Verified by' : 'Approved by'} onChange={setSig} />
+        </div>
+      )}
+      {action === 'submit' && <p className="apv-note">Signing as <b>{me}</b>. Draw your signature under "Checked by" at the bottom of the Key in tab, then submit.</p>}
+
+      {msg && <div className="apv-msg" role="alert">{msg}</div>}
+
+      {(action || canReturn(user.role, line)) && (
+        <div className="apv-actions">
+          {action && <button type="button" className={btnPrimary} onClick={go}>{action === 'submit' ? <Send size={16} /> : <Check size={16} />} {label}</button>}
+          {canReturn(user.role, line) && !returning && <button type="button" className={btnGhost} onClick={() => setReturning(true)}><CornerUpLeft size={16} /> {stage === 'approved' ? 'Reopen' : 'Return to inspector'}</button>}
+        </div>
+      )}
+      {returning && (
+        <div className="apv-return">
+          <textarea className={inputCls + ' apv-ta'} rows={3} placeholder="Reason (the inspector will see this)" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="apv-actions">
+            <button type="button" className={btnPrimary} onClick={sendBack}>Send back</button>
+            <button type="button" className={btnGhost} onClick={() => { setReturning(false); setMsg(''); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
