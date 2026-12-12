@@ -2,5 +2,5 @@ node_modules
 dist
 .env
 *.sqlite*
-data/
+backend/data/
 .DS_Store
