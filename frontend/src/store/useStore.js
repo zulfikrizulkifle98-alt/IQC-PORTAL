@@ -67,6 +67,7 @@ export const useStore = (0, zustand_1.create)()((0, middleware_1.persist)((set) 
             ? { ...x, models: x.models.map((m) => (m.model === model ? { ...m, parts: m.parts.map((p) => (p.partNumber === partNumber ? { ...p, ...patch } : p)) } : m)) }
             : x),
     })),
+    setSupplierRegion: (supplier, region) => set((s) => ({ catalog: s.catalog.map((x) => x.supplier === supplier ? { ...x, region } : x) })),
     removeSupplier: (supplier) => set((s) => ({ catalog: s.catalog.filter((x) => x.supplier !== supplier) })),
     removeModel: (supplier, model) => set((s) => ({
         catalog: s.catalog.map((x) => x.supplier === supplier ? { ...x, models: x.models.filter((m) => m.model !== model) } : x),

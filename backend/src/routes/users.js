@@ -3,7 +3,7 @@
  *
  *   GET   /api/users                                             -> [ { id, username, name, role, active } ]
  *   POST  /api/users   { username, name, password, role }        -> the new user
- *   PATCH /api/users/:id  { name?, role?, active?, password? }   -> the updated user
+ *   PATCH /api/users/:id  { name?, role?, active?, password?, stamp? }   (stamp = PNG/JPEG data URL, '' removes it)   -> the updated user
  *   DELETE /api/users/:id                                         -> { ok: true }  (not yourself, not the last admin)
  *
  * Roles: admin (everything + users), manager (approves checksheets), executive (verifies checksheets),
@@ -15,7 +15,7 @@ import { HttpError, reply } from '../http.js';
 import { hashPassword } from '../auth.js';
 
 export const ROLES = ['admin', 'manager', 'executive', 'inspector', 'viewer'];
-const shape = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at });
+const shape = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, active: !!u.active, createdAt: u.created_at, stamp: u.stamp || '' });
 
 export function userRoutes(router, { repo }) {
   const admin = { roles: ['admin'] };
@@ -39,6 +39,12 @@ export function userRoutes(router, { repo }) {
     if (body?.name !== undefined) f.name = String(body.name).trim();
     if (body?.role !== undefined) { if (!ROLES.includes(body.role)) throw new HttpError(400, 'Bad role.'); f.role = body.role; }
     if (body?.active !== undefined) f.active = body.active ? 1 : 0;
+    if (body?.stamp !== undefined) {
+      const st = String(body.stamp || '');
+      if (st && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(st)) throw new HttpError(400, 'The stamp must be a PNG, JPEG or WEBP image.');
+      if (st.length > 600 * 1024) throw new HttpError(413, 'The stamp image is too large (max about 400 KB).');
+      f.stamp = st;
+    }
     if (body?.password !== undefined) {
       if (String(body.password).length < 8) throw new HttpError(400, 'Password must be at least 8 characters.');
       f.pass_hash = hashPassword(body.password);

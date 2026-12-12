@@ -10,7 +10,7 @@
 import { HttpError } from '../http.js';
 import { hashPassword, verifyPassword, signToken } from '../auth.js';
 
-export const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role });
+export const publicUser = (u) => ({ id: u.id, username: u.username, name: u.name, role: u.role, stamp: u.stamp || '' });
 const fails = new Map(); // "ip|username" -> { n, until }
 
 export function authRoutes(router, { repo, config, secret }) {

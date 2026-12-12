@@ -61,7 +61,10 @@ function PartSketch() {
 }
 
 function ChecksheetForm({ info, spec, sheet }) {
-  const fmt = formatOf(spec);   // title, form number, revisions and layout of the part's checksheet format
+  const fmt = formatOf(spec);
+  // revision table: the revisions approved for this part (newest first, 5 rows as on the paper form), else the format's own table
+  const revRows = (Array.isArray(spec.revisions) && spec.revisions.length ? spec.revisions.slice(0, 5) : fmt.revisions);
+  const revBy = (v) => (v && typeof v === 'object' ? <>{v.sig ? <img src={v.sig} alt="" className="rev-sig" /> : null}{v.name}</> : (v ?? ''));   // title, form number, revisions and layout of the part's checksheet format
   const lay = fmt.layout;
   const land = lay.orientation === 'landscape';   // fibre and backing material print on A4 landscape
   const dimOn = lay.dimensional !== false;        // backing material: appearance only
@@ -71,7 +74,7 @@ function ChecksheetForm({ info, spec, sheet }) {
   const baseRows = lay.pieceRows ?? MAX_PIECES / PIECES_PER_ROW;
   const pieceRowCount = Math.max(baseRows, Math.ceil(visual.n / PIECES_PER_ROW));
   const pieceRows = Array.from({ length: pieceRowCount }, (_, r) => Array.from({ length: PIECES_PER_ROW }, (_, c) => r * PIECES_PER_ROW + c + 1));
-  const photo = sheet.photo || info.image;
+  const photo = sheet.photo || spec.sketch || info.image;
 
   // the four cells of one checkpoint: specification, OK, NG, result
   const cpCells = (cp) => {
@@ -164,13 +167,13 @@ function ChecksheetForm({ info, spec, sheet }) {
         </div>
       </div>
       <div className="vis-side">
-        <SamplingBar standard="General Level I" aql={spec.aql} lot={info.lotQty} plan={visual.plan} />
+        <SamplingBar standard="General Level I" aql={spec.aql + (spec.sampling === 'tightened' ? ' Tightened' : '')} lot={info.lotQty} plan={visual.plan} />
         {visTable}
       </div>
     </div>
   ) : (
     <>
-      <SamplingBar standard="General Level I" aql={spec.aql} lot={info.lotQty} plan={visual.plan} />
+      <SamplingBar standard="General Level I" aql={spec.aql + (spec.sampling === 'tightened' ? ' Tightened' : '')} lot={info.lotQty} plan={visual.plan} />
       {visTable}
     </>
   );
@@ -211,7 +214,7 @@ function ChecksheetForm({ info, spec, sheet }) {
       {lay.order === 'vis-dims-pieces' ? null : (
         <>
           <div className="section-h">Dimensional , Physical &amp; Material Verification</div>
-          <SamplingBar standard="Special Level 3" aql={spec.aql} lot={info.lotQty} plan={dim.plan} />
+          <SamplingBar standard="Special Level 3" aql={spec.aql + (spec.sampling === 'tightened' ? ' Tightened' : '')} lot={info.lotQty} plan={dim.plan} />
         </>
       )}
       <table className="gt dims">
@@ -299,7 +302,7 @@ function ChecksheetForm({ info, spec, sheet }) {
 <table className="gt head">
       <tbody>
         <tr>
-          <td rowSpan={6} className="title-cell">
+          <td rowSpan={revRows.length + 1} className="title-cell">
             <div className="t1">{fmt.title[0]}</div>
             <div className="t1">{fmt.title[1]}</div>
             <div className="t2">{fmt.subtitle}</div>
@@ -307,10 +310,10 @@ function ChecksheetForm({ info, spec, sheet }) {
           <th className="w-rev">Rev no</th><th className="w-date">Rev Date</th><th>Rev Content</th>
           <th className="w-by">Prepared by</th><th className="w-by">Approved by</th>
         </tr>
-        {fmt.revisions.map((r) => (
+        {revRows.map((r) => (
           <tr key={r.no}>
             <td className="c">{r.no}</td><td className="c">{r.date ?? ''}</td><td className="c">{r.content ?? ''}</td>
-            <td className="c">{r.preparedBy ?? ''}</td><td className="c">{r.approvedBy ?? ''}</td>
+            <td className="c">{revBy(r.preparedBy)}</td><td className="c">{revBy(r.approvedBy)}</td>
           </tr>
         ))}
       </tbody>
@@ -364,6 +367,7 @@ function ChecksheetForm({ info, spec, sheet }) {
           <SignBlock label="Approved by" value={sheet.approvedBy} />
         </div>
         {h(FormPhotos, { photos: sheet.defectPhotos })}
+        <div className="master-copy-row"><span className="master-copy">MASTER COPY</span></div>
         <div className="effective">Effective date: {fmt.effectiveDate}</div>
       </div>
     </div>

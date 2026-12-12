@@ -32,9 +32,10 @@ import * as IMG from "./lib/image";
 import * as UI from "./components/ui";
 import * as AQL from "./data/aql";
 import { useStore } from "./store/useStore";
-import { getSyncStatus, subscribeSync } from "./api/sync";
-import Breadcrumbs from "./components/Breadcrumbs";
 import { useAuth } from "./api/authContext";
+import { getSyncStatus, subscribeSync } from "./api/sync";
+import { dueInfo, dueList, dueText, dueClass, REGION_LABEL } from "./lib/due";
+import Breadcrumbs from "./components/Breadcrumbs";
 import { countWaiting } from "./lib/approval";
 
 /* IQC Portal extras: dashboard widgets, recheck alerts, undo, shortcuts, theme, reports export, photos, signatures. */
@@ -518,7 +519,20 @@ export const FormPhotos = function FormPhotos({ photos }) {
   return h('div', { className: 'fx-form-photos' }, h('div', { className: 'section-h' }, 'Defect Photos'),
     h('div', { className: 'fx-fp-grid' }, photos.map((p, i) => h('figure', { key: i }, h('img', { src: p.src, alt: '' }), p.note ? h('figcaption', null, p.note) : null))));
 };
-export const SigPad = function SigPad({ value, onChange, label }) {
+export const SigPad = function SigPad({ value, onChange, label, auto }) {
+  const { user } = useAuth();
+  const stamp = (user && user.stamp) || '';
+  // signer's own stamp (uploaded under Users): used instead of drawing; "auto" applies it as soon as the pad opens
+  useEffect(() => { if (auto && stamp && !value) onChange(stamp); }, [auto, stamp]);
+  if (stamp && value === stamp) {
+    return h('div', { className: 'fxc-sig fxc-stamped' },
+      h('img', { src: stamp, alt: label + ' stamp' }),
+      h('span', { className: 'fxc-sig-hint2' }, 'Your stamp will be used'),
+      h('button', { type: 'button', className: 'fxc-sig-clear', onClick: () => onChange('') }, 'Sign by hand instead'));
+  }
+  return h(SigCanvas, { value, onChange, label, stamp });
+};
+function SigCanvas({ value, onChange, label, stamp }) {
   const ref = useRef(null), drawing = useRef(false), dirty = useRef(false);
   const draw = (src) => {
     const c = ref.current; if (!c) return;
@@ -535,8 +549,9 @@ export const SigPad = function SigPad({ value, onChange, label }) {
   return h('div', { className: 'fxc-sig' },
     h('canvas', { ref, width: 360, height: 120, 'aria-label': label + ' signature', onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up }),
     !value && !dirty.current && h('span', { className: 'fxc-sig-hint' }, h(Icon, { n: 'pen', size: 14 }), ' Sign here'),
-    value && h('button', { type: 'button', className: 'fxc-sig-clear', onClick: clear }, 'Clear signature'));
-};
+    value && h('button', { type: 'button', className: 'fxc-sig-clear', onClick: clear }, 'Clear signature'),
+    stamp && !value && h('button', { type: 'button', className: 'fxc-sig-stamp', onClick: () => onChange(stamp) }, 'Use my stamp'));
+}
 
 
 /* ================= tables, top bar, sidebar tree ================= */
@@ -558,6 +573,8 @@ export const DashboardTable = function DashboardTable() {
   const done = ins.filter((i) => i.status === 'complete'), pend = ins.filter((i) => i.status === 'pending');
   const rej = done.reduce((n, i) => n + i.lines.filter((l) => l.judgment === 'reject').length, 0);
   const rc = useMemo(() => recheckLots(ins), [ins]);
+  const catalog = useStore((s) => s.catalog);
+  const dl = useMemo(() => dueList(ins, catalog), [ins, catalog]);
   useEffect(() => { if (/show=recheck/.test(loc.search)) setTimeout(() => { const el = document.getElementById('fx-recheck'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); }, [loc.search]);
   const days = useMemo(() => {
     const m = new Map(), end = new Date(); end.setHours(0, 0, 0, 0);
@@ -571,6 +588,9 @@ export const DashboardTable = function DashboardTable() {
     Sec('Summary', null, Tbl([{ t: 'Received', r: 1 }, { t: 'Pending', r: 1 }, { t: 'Complete', r: 1 }, { t: 'Rejected parts', r: 1 }],
       [h('tr', { key: 's' }, [ins.length, pend.length, done.length, rej].map((v, i) => h('td', { key: i, className: 'r fxc-num ' + ['', 'fxc-wt', 'fxc-bt', 'fxc-rt'][i] }, h(CountUp, { value: v }))))])),
     h(BackupReminder),
+    dl.length > 0 && Sec('Inspection due', 'Goods received but not inspected yet. Local suppliers: within 1 day. Overseas suppliers: within 3 days.', Tbl(['Supplier', 'Type', 'DO number', 'Received', 'Inspect by', 'Status'],
+      dl.map((x) => h('tr', { key: x.ins.id, ...rowGo(nav, x.ins.id) }, h('td', null, x.ins.supplier), h('td', null, REGION_LABEL[x.d.region]), h('td', null, x.ins.doNumber), h('td', null, fmtD(x.ins.dateReceived)), h('td', null, fmtD(x.d.due)),
+        h('td', null, h('span', { className: 'fxc-pill ' + dueClass(x.d) }, dueText(x.d))))))),
     rc.length > 0 && Sec('Recheck due', 'Lots to inspect again: last inspected about 3 months ago.', Tbl(['Part', 'Supplier', 'Lot', 'Last inspected', 'Recheck date', 'Status'],
       rc.map((x) => h('tr', { key: x.key }, h('td', null, x.partNumber + ' ' + x.partName), h('td', null, x.supplier), h('td', null, x.lot), h('td', null, fmtD(x.last)), h('td', null, fmtD(dayKey(x.due))),
         h('td', null, h('span', { className: 'fxc-pill ' + (x.days <= 0 ? 'fxc-bad' : 'fxc-warn') }, x.days < 0 ? 'Overdue ' + (-x.days) + ' d' : x.days === 0 ? 'Due today' : 'Due in ' + x.days + ' d'))))), null, 'fx-recheck'),
@@ -586,6 +606,7 @@ export const DashboardTable = function DashboardTable() {
 
 export const InspectionsTable = function InspectionsTable() {
   const ins = useStore((s) => s.inspections);
+  const catalog = useStore((s) => s.catalog);
   const nav = RR.useNavigate(), loc = RR.useLocation();
   const param = new URLSearchParams(loc.search).get('status') || 'all';
   const [filter, setFilter] = useState(param);
@@ -605,7 +626,7 @@ export const InspectionsTable = function InspectionsTable() {
       h('div', { className: 'fxc-seg' }, ['all', 'pending', 'complete', 'rejected', 'recheck'].map((f) => h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f)))),
     h('p', { className: 'fxc-sub' }, list.length, ' of ', ins.length),
     Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status', 'Result'],
-      list.map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: i.status })), h('td', null, resultText(i)))), 'No match. Clear the search or filter.'));
+      list.map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: i.status }), (() => { const d = dueInfo(i, catalog); return d ? h('span', { className: 'fxc-pill ' + dueClass(d), style: { marginLeft: 6 } }, dueText(d)) : null; })()), h('td', null, resultText(i)))), 'No match. Clear the search or filter.'));
 };
 
 export const Scorecard = function Scorecard({ results }) {
@@ -710,6 +731,8 @@ export const AqlPage = function AqlPage() {
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const [d, setD] = useState(() => clone(AQL.getTables()));
   const [msg, setMsg] = useState(null);
+  const [selAql, setSelAql] = useState('1.5');
+  const [selMode, setSelMode] = useState('normal');
   const dirty = JSON.stringify(d) !== JSON.stringify(AQL.getTables());
   const set = (fn) => { setD((p) => { const c = clone(p); fn(c); return c; }); setMsg(null); };
   const In = (value, on, cls) => h('input', { className: 'fxc-input fxt-in ' + (cls || ''), value: value === undefined ? '' : value, onChange: (ev) => on(ev.target.value) });
@@ -720,15 +743,15 @@ export const AqlPage = function AqlPage() {
     const lets = d.LEVEL_LETTERS.I.concat(d.LEVEL_LETTERS.S3);
     if (lets.some((x) => !x || LETTERS.indexOf(x) < 0)) return 'Code letters must be one of ' + LETTERS.split('').join(' ') + '.';
     if (Object.keys(d.LETTER_N).some((k) => !Number.isInteger(Number(d.LETTER_N[k])) || Number(d.LETTER_N[k]) < 1)) return 'Sample sizes must be whole numbers of 1 or more.';
-    for (const k of Object.keys(d.AQL_TABLE)) {
-      const t = d.AQL_TABLE[k];
-      if (!t.plans[t.first]) return 'AQL ' + k + ': the first code letter must have a plan.';
+    for (const [tn, TB] of [['normal', d.AQL_TABLE], ['tightened', d.AQL_TABLE_T]]) for (const k of Object.keys(TB)) {
+      const t = TB[k];
+      if (!t.plans[t.first]) return 'AQL ' + k + ' (' + tn + '): the first code letter must have a plan.';
       for (const L of Object.keys(t.plans)) {
         const p = t.plans[L], ac = Number(p[1]), re = Number(p[2]);
-        if (LETTERS.indexOf(p[0]) < 0 || d.LETTER_N[p[0]] === undefined) return 'AQL ' + k + ', code letter ' + L + ': sample letter must be A to R.';
-        if (!Number.isInteger(ac) || ac < 0 || !Number.isInteger(re) || re <= ac) return 'AQL ' + k + ', code letter ' + L + ': Re must be a whole number larger than Ac.';
+        if (LETTERS.indexOf(p[0]) < 0 || d.LETTER_N[p[0]] === undefined) return 'AQL ' + k + ' (' + tn + '), code letter ' + L + ': sample letter must be A to R.';
+        if (!Number.isInteger(ac) || ac < 0 || !Number.isInteger(re) || re <= ac) return 'AQL ' + k + ' (' + tn + '), code letter ' + L + ': Re must be a whole number larger than Ac.';
       }
-      for (const L of lets) { const eff = LETTERS.indexOf(L) < LETTERS.indexOf(t.first) ? t.first : L; if (!t.plans[eff]) return 'AQL ' + k + ' has no plan for code letter ' + L + '.'; }
+      for (const L of lets) { const eff = LETTERS.indexOf(L) < LETTERS.indexOf(t.first) ? t.first : L; if (!t.plans[eff]) return 'AQL ' + k + ' (' + tn + ') has no plan for code letter ' + L + '.'; }
     }
     return '';
   };
@@ -737,7 +760,7 @@ export const AqlPage = function AqlPage() {
     const c = clone(d);
     c.LOT_UPPER_BOUNDS = c.LOT_UPPER_BOUNDS.map(Number);
     Object.keys(c.LETTER_N).forEach((k) => { c.LETTER_N[k] = Number(c.LETTER_N[k]); });
-    Object.keys(c.AQL_TABLE).forEach((k) => Object.keys(c.AQL_TABLE[k].plans).forEach((L) => { const p = c.AQL_TABLE[k].plans[L]; c.AQL_TABLE[k].plans[L] = [p[0], Number(p[1]), Number(p[2])]; }));
+    ['AQL_TABLE', 'AQL_TABLE_T'].forEach((TN) => Object.keys(c[TN]).forEach((k) => Object.keys(c[TN][k].plans).forEach((L) => { const p = c[TN][k].plans[L]; c[TN][k].plans[L] = [p[0], Number(p[1]), Number(p[2])]; })));
     AQL.setTables(c); setD(clone(AQL.getTables())); setMsg({ t: 'Saved. Every checksheet now uses this table.' });
   };
   const reset = () => { if (!confirm('Put back the standard AQL table? Your edits will be lost.')) return; AQL.resetTables(); setD(clone(AQL.getTables())); setMsg({ t: 'Standard table restored.' }); };
@@ -746,15 +769,29 @@ export const AqlPage = function AqlPage() {
     h('td', null, In(d.LEVEL_LETTERS.I[i], (v) => set((c) => { c.LEVEL_LETTERS.I[i] = v.toUpperCase().slice(0, 1); }), 'c')),
     h('td', null, In(d.LEVEL_LETTERS.S3[i], (v) => set((c) => { c.LEVEL_LETTERS.S3[i] = v.toUpperCase().slice(0, 1); }), 'c'))));
   return h('div', { className: 'space-y-6' },
-    h(UI.PageTitle, { title: 'AQL table', sub: 'Single sampling, normal inspection. Edit the values, then press Save.', action: h('div', { className: 'fxc-actions no-print' }, h('button', { type: 'button', className: 'fxc-btn', onClick: reset }, 'Reset to standard'), h('button', { type: 'button', className: 'fxc-btn', disabled: !dirty, onClick: () => { setD(clone(AQL.getTables())); setMsg(null); } }, 'Discard'), h('button', { type: 'button', className: 'fxc-btn fxc-btn-p', disabled: !dirty, onClick: save }, 'Save changes')) }),
+    h(UI.PageTitle, { title: 'AQL table', sub: 'Single sampling, normal and tightened inspection. Edit the values, then press Save.', action: h('div', { className: 'fxc-actions no-print' }, h('button', { type: 'button', className: 'fxc-btn', onClick: reset }, 'Reset to standard'), h('button', { type: 'button', className: 'fxc-btn', disabled: !dirty, onClick: () => { setD(clone(AQL.getTables())); setMsg(null); } }, 'Discard'), h('button', { type: 'button', className: 'fxc-btn fxc-btn-p', disabled: !dirty, onClick: save }, 'Save changes')) }),
     h('div', { className: 'fxc-note' }, h('div', { className: 'fxc-grow' }, h('b', null, 'Check before you save. '), 'Changes apply to every checksheet, including finished ones, the next time they are opened. Match these tables to your own standard (ISO 2859-1 / ANSI Z1.4).')),
     msg && h('div', { className: 'fxc-note', role: 'status', style: msg.bad ? { borderColor: 'rgb(201 59 59/.5)' } : { borderColor: 'rgb(45 122 88/.5)' } }, h('div', { className: 'fxc-grow' }, msg.t)),
     Sec('1. Lot size and code letter', 'The code letter for each lot size. Visual uses General Level I, dimensional uses Special Level S-3.', Tbl(['Lot size from', 'Lot size to', 'General Level I', 'Special S-3'], lotRows)),
     Sec('2. Sample size per code letter', 'Number of pieces to inspect (n). It is never more than the lot size.', Tbl(['Code letter', 'Sample size (n)'], LETTERS.split('').map((L) => h('tr', { key: L }, h('td', null, h('b', null, L)), h('td', null, In(d.LETTER_N[L], (v) => set((c) => { c.LETTER_N[L] = v; })))))))
-    , ...Object.keys(d.AQL_TABLE).map((k, idx) => Sec('3.' + (idx + 1) + ' AQL ' + k, 'Accept (Ac) and reject (Re) numbers for each code letter.',
-      Tbl(['Code letter', 'Sample letter used', 'Accept (Ac)', 'Reject (Re)'], Object.keys(d.AQL_TABLE[k].plans).map((L) => { const p = d.AQL_TABLE[k].plans[L]; const up = (i, v) => set((c) => { c.AQL_TABLE[k].plans[L][i] = i === 0 ? v.toUpperCase().slice(0, 1) : v; });
-        return h('tr', { key: L }, h('td', null, h('b', null, L)), h('td', null, In(p[0], (v) => up(0, v), 'c')), h('td', null, In(p[1], (v) => up(1, v))), h('td', null, In(p[2], (v) => up(2, v)))); })),
-      h('label', { className: 'fxc-sub' }, 'First code letter with a plan: ', In(d.AQL_TABLE[k].first, (v) => set((c) => { c.AQL_TABLE[k].first = v.toUpperCase().slice(0, 1); }), 'c')))));
+    , Sec('3. Sampling plan: choose the AQL, then normal or tightened', 'Pick the AQL, then the type of sampling plan. The table for that choice opens below. Inspectors pick Normal or Tightened on each lot.',
+      h('div', { className: 'space-y-4' },
+      h('div', { className: 'aql-pick' },
+        h('label', { className: 'fxc-sub' }, 'AQL ', h('select', { className: 'fxc-input aql-sel', value: selAql, onChange: (ev) => setSelAql(ev.target.value) }, Object.keys(d.AQL_TABLE).map((k) => h('option', { key: k, value: k }, k)))),
+        h('div', { className: 'aql-types' }, [['normal', 'Normal sampling plan', 'Standard inspection'], ['tightened', 'Tightened sampling plan', 'Stricter Ac / Re, used after a problem']].map(([m, t, sub]) =>
+          h('button', { key: m, type: 'button', className: 'aql-type' + (selMode === m ? ' on' : ''), 'aria-pressed': selMode === m, onClick: () => setSelMode(m) }, h('b', null, t), h('span', null, sub))))),
+      (() => {
+        const TN = selMode === 'tightened' ? 'AQL_TABLE_T' : 'AQL_TABLE', t = d[TN][selAql]; if (!t) return null;
+        const planOf = (lvl, lot) => { let i = B.findIndex((x) => lot <= Number(x)); if (i < 0) i = B.length; let L = d.LEVEL_LETTERS[lvl][i]; if (LETTERS.indexOf(L) < LETTERS.indexOf(t.first)) L = t.first; const p = t.plans[L]; if (!p) return '-'; return Math.min(Number(d.LETTER_N[p[0]]), lot) + '  (Ac ' + p[1] + ' / Re ' + p[2] + ')'; };
+        const lots = [5, 12, 20, 40, 70, 120, 200, 400, 800, 2000, 6000, 20000, 80000, 300000, 600000];
+        return h('div', { className: 'space-y-4' },
+          h('h3', { className: 'fxc-h2', style: { fontSize: '1rem' } }, (selMode === 'tightened' ? 'Tightened' : 'Normal') + ' sampling plan, AQL ' + selAql),
+          Tbl(['Code letter', 'Sample letter used', 'Accept (Ac)', 'Reject (Re)'], Object.keys(t.plans).map((L) => { const p = t.plans[L]; const up = (i, v) => set((c) => { c[TN][selAql].plans[L][i] = i === 0 ? v.toUpperCase().slice(0, 1) : v; });
+            return h('tr', { key: L }, h('td', null, h('b', null, L)), h('td', null, In(p[0], (v) => up(0, v), 'c')), h('td', null, In(p[1], (v) => up(1, v))), h('td', null, In(p[2], (v) => up(2, v)))); })),
+          h('label', { className: 'fxc-sub' }, 'First code letter with a plan: ', In(t.first, (v) => set((c) => { c[TN][selAql].first = v.toUpperCase().slice(0, 1); }), 'c')),
+          h('h3', { className: 'fxc-h2', style: { fontSize: '1rem' } }, 'What this means for a lot'),
+          Tbl(['Lot size', 'General Level I (visual): sample', 'Special S-3 (dimensional): sample'], lots.map((lot) => h('tr', { key: lot }, h('td', null, lot), h('td', null, planOf('I', lot)), h('td', null, planOf('S3', lot))))));
+      })())));
 };
 
 export { h, CountUp, recheckLots, BackupReminder, setTheme, getTheme, makeXlsx, NavTree };

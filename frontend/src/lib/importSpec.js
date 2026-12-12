@@ -17,6 +17,62 @@ const textOf = (xml) => [...xml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((m) =>
 const colIndex = (ref) => { let n = 0; for (const ch of ref.replace(/\d+/g, '')) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
 const rowIndex = (ref) => parseInt(ref.replace(/\D+/g, ''), 10) - 1;
 
+const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp' };
+const dirOf = (p) => p.replace(/[^/]*$/, '');
+const resolve = (base, t) => { const parts = (t.startsWith('/') ? t.slice(1) : dirOf(base) + t).split('/'); const o = []; for (const x of parts) { if (x === '..') o.pop(); else if (x !== '.') o.push(x); } return o.join('/'); };
+const relsOf = (xml) => { const m = {}; for (const r of (xml || '').matchAll(/<Relationship\b([^>]*)\/?>/g)) { const id = (r[1].match(/\bId="([^"]+)"/) || [])[1], t = (r[1].match(/\bTarget="([^"]+)"/) || [])[1]; if (id && t) m[id] = t; } return m; };
+
+// pictures placed on a sheet: [{ row, col, bytes, mime }] (row / col = where the top-left corner sits)
+async function sheetImages(z, sheetPath) {
+  try {
+    const relPath = dirOf(sheetPath) + '_rels/' + sheetPath.split('/').pop() + '.rels';
+    const sheetRels = relsOf(await z.text(relPath));
+    const found = [];
+    for (const t of Object.values(sheetRels)) {
+      if (!/drawings\/drawing[^/]*\.xml$/.test(t)) continue;
+      const dPath = resolve(sheetPath, t);
+      const dxml = await z.text(dPath); if (!dxml) continue;
+      const dRels = relsOf(await z.text(dirOf(dPath) + '_rels/' + dPath.split('/').pop() + '.rels'));
+      for (const a of dxml.matchAll(/<xdr:(twoCellAnchor|oneCellAnchor|absoluteAnchor)\b[\s\S]*?<\/xdr:\1>/g)) {
+        if (!a[0].includes('<xdr:pic>')) continue;
+        const emb = (a[0].match(/r:embed="([^"]+)"/) || [])[1]; const target = emb && dRels[emb]; if (!target) continue;
+        const mPath = resolve(dPath, target); const ext = (mPath.split('.').pop() || '').toLowerCase();
+        if (!MIME[ext]) continue;
+        const bytes = await z.bytes(mPath); if (!bytes) continue;
+        const from = a[0].match(/<xdr:from>[\s\S]*?<xdr:col>(\d+)<\/xdr:col>[\s\S]*?<xdr:row>(\d+)<\/xdr:row>/);
+        found.push({ col: from ? +from[1] : 0, row: from ? +from[2] : 0, bytes, mime: MIME[ext] });
+      }
+    }
+    return found;
+  } catch { return []; }
+}
+
+// the illustration of a form: the picture that is not the company banner / logo at the top of the sheet
+// (skips pictures that start in the first rows or are very wide and flat); the biggest remaining one wins.
+// Returns a small data URL, or '' when the sheet has no such picture (drawn shapes cannot be read).
+export async function extractSketch(sheet, max = 500) {
+  const cands = [];
+  for (const im of sheet.images || []) {
+    const url = URL.createObjectURL(new Blob([im.bytes], { type: im.mime }));
+    const dim = await new Promise((res) => { const i = new Image(); i.onload = () => res({ i, w: i.width, h: i.height }); i.onerror = () => res(null); i.src = url; });
+    if (!dim) { URL.revokeObjectURL(url); continue; }
+    const banner = im.row < 5 || dim.w / dim.h > 6;
+    cands.push({ ...dim, url, banner, area: dim.w * dim.h });
+  }
+  const pool = cands.filter((c) => !c.banner);
+  pool.sort((a, b) => b.area - a.area);
+  const pick = pool[0];
+  let out = '';
+  if (pick) {
+    const k = Math.min(1, max / Math.max(pick.w, pick.h));
+    const c = document.createElement('canvas'); c.width = Math.round(pick.w * k); c.height = Math.round(pick.h * k);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(pick.i, 0, 0, c.width, c.height);
+    out = c.toDataURL('image/png');
+  }
+  cands.forEach((c) => URL.revokeObjectURL(c.url));
+  return out;
+}
+
 export async function readSpecWorkbook(file) {
   if (!/\.xlsx$/i.test(file.name)) throw new Error('Please choose an .xlsx file (older .xls: save it as .xlsx first).');
   const z = await unzip(await file.arrayBuffer());
@@ -52,7 +108,7 @@ export async function readSpecWorkbook(file) {
     const merges = [...xml.matchAll(/<mergeCell\b[^>]*ref="([A-Z]+\d+):([A-Z]+\d+)"/g)].map((mm) => ({
       c1: colIndex(mm[1]), r1: rowIndex(mm[1]), c2: colIndex(mm[2]), r2: rowIndex(mm[2]),
     }));
-    out.push({ name, rows, merges });
+    out.push({ name, rows, merges, images: await sheetImages(z, path) });
   }
   if (!out.length) throw new Error('No sheet found in this file.');
   return out;

@@ -62,6 +62,8 @@ export function openDb(file) {
       COMMIT;
     `);
   }
+  // stamp image (data URL) for each user, added later: add the column once to older databases
+  if (!db.prepare("PRAGMA table_info(users)").all().some((c) => c.name === 'stamp')) db.exec("ALTER TABLE users ADD COLUMN stamp TEXT NOT NULL DEFAULT ''");
   return db;
 }
 
@@ -128,7 +130,7 @@ export function makeRepo(db) {
       count: () => db.prepare('SELECT COUNT(*) c FROM users').get().c,
       byId: (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id),
       byName: (u) => db.prepare('SELECT * FROM users WHERE username = ?').get(u),
-      list: () => db.prepare('SELECT id, username, name, role, active, created_at FROM users ORDER BY username').all(),
+      list: () => db.prepare('SELECT id, username, name, role, active, created_at, stamp FROM users ORDER BY username').all(),
       create: (u) => db.prepare('INSERT INTO users (username, name, role, pass_hash, active, created_at) VALUES (?, ?, ?, ?, 1, ?)')
         .run(u.username, u.name || '', u.role, u.passHash, Date.now()).lastInsertRowid,
       update: (id, f) => {

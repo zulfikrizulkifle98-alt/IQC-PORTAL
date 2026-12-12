@@ -60,7 +60,7 @@ function judge(defectives, inspected, plan) {
 }
 
 function computeVisual(sheet, spec, lotQty) {
-  const plan = (0, aql_1.getPlan)('I', spec.aql, lotQty);
+  const plan = (0, aql_1.getPlan)('I', spec.aql, lotQty, spec.sampling);
   const n = plan ? plan.n : 0;
   const counts = Object.fromEntries(spec.visual.map((c) => [c.id, 0]));
   let inspected = 0;
@@ -93,7 +93,7 @@ function computeVisual(sheet, spec, lotQty) {
 function computeAppr(sheet, spec, lotQty) {
   const rows = spec.appr ?? [];
   if (!hasAppr(spec) || rows.length === 0) return null;
-  const plan = (0, aql_1.getPlan)('S3', spec.aql, lotQty);
+  const plan = (0, aql_1.getPlan)('S3', spec.aql, lotQty, spec.sampling);
   const n = plan ? plan.n : 0;
   let inspected = 0;
   for (let j = 0; j < n; j++) if (rows.every((_, i) => String(sheet.appr?.[i]?.[j] ?? '').trim() !== '')) inspected++;
@@ -104,7 +104,7 @@ function computeAppr(sheet, spec, lotQty) {
 function computeDim(sheet, spec, lotQty) {
   // backing material has no dimensional section: nothing to measure, so it never holds up the overall result
   if (!hasDims(spec)) return { plan: null, n: 0, inspected: 0, defectives: 0, bad: {}, judgement: 'NA', na: true };
-  const plan = (0, aql_1.getPlan)('S3', spec.aql, lotQty);
+  const plan = (0, aql_1.getPlan)('S3', spec.aql, lotQty, spec.sampling);
   const n = plan ? plan.n : 0;
   let inspected = 0;
   let defectives = 0;

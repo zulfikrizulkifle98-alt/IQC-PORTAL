@@ -46,12 +46,13 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
     setMsg('');
     if (action === 'submit') {
       if (!ready) return setMsg('Finish the inspection first: every required piece and measurement must be keyed in.');
-      if (!(sheet.checkedBy && sheet.checkedBy.sig)) return setMsg('Draw your signature under "Checked by" in the Key in tab first.');
-      return stamp('submitted', { checkedBy: { name: me, date: today(), sig: sheet.checkedBy.sig } });
+      const cs = (sheet.checkedBy && sheet.checkedBy.sig) || user.stamp;
+      if (!cs) return setMsg('Draw your signature under "Checked by" in the Key in tab first.');
+      return stamp('submitted', { checkedBy: { name: me, date: today(), sig: cs } });
     }
     const own = action === 'verify' ? lastBy(line, 'submitted') : lastBy(line, 'verified');
     if (user.role !== 'admin' && own && own.by === user.username) return setMsg(action === 'verify' ? 'You submitted this checksheet, so another person must verify it.' : 'You verified this checksheet, so another person must approve it.');
-    if (!sig) return setMsg('Draw your signature first.');
+    if (!sig) return setMsg('Draw your signature first, or upload your stamp (admin: Users).');
     if (action === 'verify') return stamp('verified', { verifiedBy: { name: me, date: today(), sig } });
     return stamp('approved', { approvedBy: { name: me, date: today(), sig } });
   };
@@ -88,10 +89,10 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
       {(action === 'verify' || action === 'approve') && (
         <div className="apv-sign">
           <div className="apv-who">Signing as <b>{me}</b> ({user.role})</div>
-          <SigPad value={sig} label={action === 'verify' ? 'Verified by' : 'Approved by'} onChange={setSig} />
+          <SigPad auto value={sig} label={action === 'verify' ? 'Verified by' : 'Approved by'} onChange={setSig} />
         </div>
       )}
-      {action === 'submit' && <p className="apv-note">Signing as <b>{me}</b>. Draw your signature under "Checked by" at the bottom of the Key in tab, then submit.</p>}
+      {action === 'submit' && <p className="apv-note">Signing as <b>{me}</b>. {user.stamp ? 'Your stamp is used automatically when you submit.' : ''} Or draw your signature under "Checked by" at the bottom of the Key in tab, then submit.</p>}
 
       {msg && <div className="apv-msg" role="alert">{msg}</div>}
 

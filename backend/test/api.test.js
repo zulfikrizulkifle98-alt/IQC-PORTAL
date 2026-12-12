@@ -301,3 +301,83 @@ test('reports: start-up rebuilds the tables from the saved inspections', () => {
   assert.equal(rep.list('fiber').length, 1);
   db.close();
 });
+
+test('logkeeper link: key in DO + supplier without login, it appears as pending for the IQC team', async () => {
+  await call('PUT', '/suppliers/ACME', { token: admin, body: { supplier: 'ACME', models: [] } });
+  const key = (await call('GET', '/logkeeper-link', { token: admin })).json.key;
+  assert.ok(key && key.length >= 20);
+  assert.equal((await call('GET', '/logkeeper-link', { token: inspector })).status, 403);   // only admin / manager see the key
+  assert.equal((await call('GET', '/logkeeper/wrongkey')).status, 404);
+  const page = await call('GET', `/logkeeper/${key}`);
+  assert.equal(page.status, 200);
+  assert.ok(page.json.suppliers.includes('ACME'));
+  const ok = await call('POST', `/logkeeper/${key}`, { body: { supplier: 'ACME', doNumber: ' DO 7788 ', dateReceived: '2026-12-09' } });
+  assert.equal(ok.status, 201);
+  const saved = await call('GET', `/inspections/${ok.json.id}`, { token: inspector });
+  assert.equal(saved.json.status, 'pending');
+  assert.equal(saved.json.doNumber, 'DO 7788');
+  assert.equal(saved.json.supplier, 'ACME');
+  // the same DO again, a supplier that is not in the catalog, an empty DO, and a bad key are all refused
+  assert.equal((await call('POST', `/logkeeper/${key}`, { body: { supplier: 'ACME', doNumber: 'do 7788', dateReceived: '2026-12-09' } })).status, 409);
+  assert.equal((await call('POST', `/logkeeper/${key}`, { body: { supplier: 'Nobody', doNumber: 'X1', dateReceived: '2026-12-09' } })).status, 400);
+  assert.equal((await call('POST', `/logkeeper/${key}`, { body: { supplier: 'ACME', doNumber: '  ', dateReceived: '2026-12-09' } })).status, 400);
+  assert.equal((await call('POST', '/logkeeper/nope', { body: { supplier: 'ACME', doNumber: 'X2', dateReceived: '2026-12-09' } })).status, 404);
+  // the link opens nothing else
+  assert.equal((await call('GET', `/inspections`)).status, 401);
+  // a reset kills the old link
+  const fresh = (await call('POST', '/logkeeper-link/reset', { token: admin })).json.key;
+  assert.notEqual(fresh, key);
+  assert.equal((await call('GET', `/logkeeper/${key}`)).status, 404);
+  assert.equal((await call('GET', `/logkeeper/${fresh}`)).status, 200);
+});
+
+test('supplier report files: upload, download, read; wrong type refused; login needed', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64').toString('base64');
+  assert.equal((await call('POST', '/report-files', { body: { name: 'a.png', mime: 'image/png', data: png } })).status, 401);
+  const up = await call('POST', '/report-files', { token: inspector, body: { name: 'a b.png', mime: 'image/png', data: png } });
+  assert.equal(up.status, 201);
+  assert.equal((await call('POST', '/report-files', { token: inspector, body: { name: 'x.exe', mime: 'application/x-msdownload', data: png } })).status, 400);
+  const got = await call('GET', `/report-files/${up.json.id}`, { token: inspector });
+  assert.equal(got.json.data, png);
+  assert.equal((await call('GET', '/report-files/..%2F..%2Fetc', { token: inspector })).status, 404);
+  const rd = await call('POST', `/report-files/${up.json.id}/read`, { token: inspector });
+  assert.equal(rd.status, 200);
+  assert.ok(['tesseract', 'ollama', 'none'].includes(rd.json.engine));
+});
+
+test('user stamp: admin uploads it, the user gets it from /auth/me, bad data and non-admins refused, remove works', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const users = (await call('GET', '/users', { token: admin })).json;
+  const ins = users.find((u) => u.role === 'inspector');
+  assert.equal((await call('PATCH', `/users/${ins.id}`, { token: admin, body: { stamp: png } })).json.stamp, png);
+  assert.equal((await call('PATCH', `/users/${ins.id}`, { token: admin, body: { stamp: 'http://evil/x.png' } })).status, 400);
+  assert.equal((await call('PATCH', `/users/${ins.id}`, { token: admin, body: { stamp: 'data:image/png;base64,' + 'A'.repeat(700 * 1024) } })).status, 413);
+  assert.equal((await call('PATCH', `/users/${ins.id}`, { token: inspector, body: { stamp: png } })).status, 403);
+  assert.equal((await call('GET', '/auth/me', { token: inspector })).json.user.stamp, png);
+  assert.equal((await call('PATCH', `/users/${ins.id}`, { token: admin, body: { stamp: '' } })).json.stamp, '');
+});
+
+test('checksheet revisions: executive can only prepare a draft, manager approves with own name, not own draft', async () => {
+  const mgrU = (await call('GET', '/users', { token: admin })).json.find((u) => u.role === 'manager');
+  const exU = (await call('GET', '/users', { token: admin })).json.find((u) => u.role === 'executive');
+  const mk = async (u) => (await login(u.username, u.__pw)).json?.token;
+  // create manager + executive with known passwords
+  const mgrC = await call('POST', '/users', { token: admin, body: { username: 'rev_mgr', name: 'Rev Manager', role: 'manager', password: 'Passw0rd!23' } });
+  const exeC = await call('POST', '/users', { token: admin, body: { username: 'rev_exe', name: 'Rev Exec', role: 'executive', password: 'Passw0rd!23' } });
+  assert.equal(mgrC.status, 201); assert.equal(exeC.status, 201);
+  const mgr = (await login('rev_mgr', 'Passw0rd!23')).json.token, exe = (await login('rev_exe', 'Passw0rd!23')).json.token;
+  const sup = { supplier: 'REVCO', models: [{ model: 'M', parts: [{ partNumber: 'P1', partName: 'x', spec: { aql: '1.5', revisions: [] } }] }] };
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: admin, body: sup })).status, 200);
+  const withDraft = (d) => ({ ...sup, models: [{ model: 'M', parts: [{ ...sup.models[0].parts[0], specDraft: d }] }] });
+  const draft = { no: 1, content: 'tighter', preparedBy: { name: 'Rev Exec', date: '10.12.2026', sig: '' }, spec: { aql: '1.0' } };
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: withDraft({ ...draft, preparedBy: { name: 'Someone Else' } }) })).status, 403);
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: withDraft(draft) })).status, 200);
+  const live = (rev) => ({ ...sup, models: [{ model: 'M', parts: [{ partNumber: 'P1', partName: 'x', spec: { aql: '1.0', revisions: [rev] } }] }] });
+  const rev = (by, who) => ({ no: 1, content: 'tighter', preparedBy: { name: by }, approvedBy: { name: who } });
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: live(rev('Rev Exec', 'Rev Exec')) })).status, 403);   // executive cannot approve
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: mgr, body: live(rev('Rev Exec', 'Somebody')) })).status, 403);   // not own name
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: mgr, body: live(rev('Rev Manager', 'Rev Manager')) })).status, 403);   // own draft
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: mgr, body: live(rev('Rev Exec', 'Rev Manager')) })).status, 200);
+  const other = { ...sup, supplier: 'REVCO', models: [{ model: 'M2', parts: [] }] };
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: other })).status, 403);   // an executive cannot edit other catalog data
+});

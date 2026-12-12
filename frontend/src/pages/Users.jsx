@@ -16,7 +16,7 @@ import '../styles/widgets.css';
 const ROLE_HELP = 'Inspector keys in checksheets. Executive verifies them. Manager approves them. Admin: everything and users. Viewer: read only.';
 
 export default function Users() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ username: '', name: '', password: '', role: 'inspector' });
@@ -57,6 +57,34 @@ export default function Users() {
     setConfirmId(null);
     await load();
   };
+  // stamp: shrink the picture (keeps a see-through background) and save it on the user
+  const shrink = (file) => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const max = 360, k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let out = c.toDataURL('image/png');
+      if (out.length > 500 * 1024) out = c.toDataURL('image/jpeg', 0.8);
+      resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This file is not a readable image.')); };
+    img.src = url;
+  });
+  const setStamp = async (u, file) => {
+    if (!file) return;
+    setError('');
+    try {
+      const stamp = await shrink(file);
+      await api.patch('/users/' + u.id, { stamp });
+      if (u.id === user.id) setUser({ ...user, stamp });
+      await load();
+    } catch (e) { setError(e.message); }
+  };
+  const removeStamp = async (u) => {
+    await patch(u.id, { stamp: '' });
+    if (u.id === user.id) setUser({ ...user, stamp: '' });
+  };
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const th = 'px-4 py-2.5 font-medium whitespace-nowrap';
   const td = 'px-4 py-3 whitespace-nowrap';
@@ -83,7 +111,7 @@ export default function Users() {
 
       <div className={panel + ' overflow-x-auto'}>
         <table className="w-full text-sm">
-          <thead className="bg-paper text-left text-mute"><tr>{['Username', 'Name', 'Role', 'Active', ''].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+          <thead className="bg-paper text-left text-mute"><tr>{['Username', 'Name', 'Role', 'Stamp', 'Active', ''].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {(users || []).map((u) => (
               <tr key={u.id}>
@@ -93,6 +121,15 @@ export default function Users() {
                   <select className="h-8 rounded border border-line bg-white px-1.5 text-sm" value={u.role} onChange={(e) => patch(u.id, { role: e.target.value })}>
                     <option value="admin">Admin</option><option value="manager">Manager</option><option value="executive">Executive</option><option value="inspector">Inspector</option><option value="viewer">Viewer</option>
                   </select>
+                </td>
+                <td className={td}>
+                  <div className="usr-stamp">
+                    {u.stamp ? <img src={u.stamp} alt={'Stamp of ' + u.username} /> : <span className="text-mute text-xs">No stamp</span>}
+                    <label className={btnGhost + ' h-8 px-3 text-sm inline-flex items-center'}>{u.stamp ? 'Change' : 'Upload stamp'}
+                      <input type="file" accept="image/*" hidden onChange={(e) => { setStamp(u, e.target.files[0]); e.target.value = ''; }} />
+                    </label>
+                    {u.stamp && <button type="button" className="usr-del" onClick={() => removeStamp(u)}>Remove</button>}
+                  </div>
                 </td>
                 <td className={td}><input type="checkbox" className="w-5 h-5 accent-brand" checked={u.active} onChange={(e) => patch(u.id, { active: e.target.checked })} /></td>
                 <td className={td}>

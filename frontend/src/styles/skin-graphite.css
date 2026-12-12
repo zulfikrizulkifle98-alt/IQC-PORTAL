@@ -1,0 +1,60 @@
+/*
+ * skin-graphite.css - THEME "GRAPHITE AND ORANGE" (default)
+ * Graphite grey (#2b2f36) for the side menu and headers, safety orange (#f28c28) for buttons and highlights,
+ * cool grey paper. It overrides the compiled brand colours only while <html data-skin="graphite"> is set (index.html).
+ * Dark mode has its own cool greys below. Orange fills carry DARK text (white on orange is hard to read).
+ */
+html[data-skin="graphite"]{--c-paper:243 244 246;--c-line:219 223 229;--c-ink:30 34 40;--c-mute:104 112 124;--c-brand:242 140 40;--c-wait:184 105 20}
+html[data-skin="graphite"] body{background:#f3f4f6}
+html[data-skin="graphite"] .bg-brand{background-color:#f28c28}
+html[data-skin="graphite"] .hover\:bg-brand-dark:hover,html[data-skin="graphite"] .bg-brand-dark{background-color:#2b2f36}
+html[data-skin="graphite"] .disabled\:hover\:bg-brand:hover:disabled{background-color:#f28c28}
+html[data-skin="graphite"] .text-brand{color:#b85c00}
+html[data-skin="graphite"] .text-brand-dark{color:#2b2f36}
+html[data-skin="graphite"] .border-brand,html[data-skin="graphite"] .hover\:border-brand:hover{border-color:#f28c28}
+html[data-skin="graphite"] .accent-brand{accent-color:#f28c28}
+html[data-skin="graphite"] .bg-brand-soft{background-color:#fdf0e0}
+html[data-skin="graphite"] .bg-paper{background-color:#f3f4f6}
+html[data-skin="graphite"] .border-line,html[data-skin="graphite"] .divide-line>:not([hidden])~:not([hidden]){border-color:#dbdfe5}
+html[data-skin="graphite"] .text-ink{color:#1e2228}
+html[data-skin="graphite"] .text-mute{color:#68707c}
+html[data-skin="graphite"] .fxc-link{color:#b85c00}
+/* text on orange fills */
+html[data-skin="graphite"] .bg-brand,html[data-skin="graphite"] .fxc-btn-p,html[data-skin="graphite"] .fxc-seg button.on,html[data-skin="graphite"] .apl-chip.on,
+html[data-skin="graphite"] .ci-go,html[data-skin="graphite"] #fx-toggle[aria-pressed="true"]{color:#1e2228}
+html[data-skin="graphite"] .fxc-btn-p,html[data-skin="graphite"] #fx-toggle[aria-pressed="true"]{background:#f28c28;border-color:#f28c28}
+html[data-skin="graphite"] .fxc-btn-p:hover:not(:disabled){background:#e07d1a}
+html[data-skin="graphite"] .fxcr-back:hover{color:#1e2228}
+/* dark blocks that were brown */
+html[data-skin="graphite"] .lk-ico,html[data-skin="graphite"] .sr2-step.now,html[data-skin="graphite"] .sr2-btn.main,html[data-skin="graphite"] .smp-switch button.on,html[data-skin="graphite"] .fxc-sig-stamp{background:#2b2f36;border-color:#2b2f36}
+html[data-skin="graphite"] .aql-type.on{border-color:#f28c28;background:#fdf0e0;box-shadow:0 0 0 2px rgb(242 140 40/.2)}
+html[data-skin="graphite"] .fxd-panel{background:#2b2f36}
+html[data-skin="graphite"] .dsh-card.zero{opacity:.6}
+html[data-skin="graphite"] .lg-brand{background:radial-gradient(48rem 34rem at 115% -10%,rgb(242 140 40/.5),transparent 62%),radial-gradient(36rem 28rem at -25% 115%,rgb(255 255 255/.10),transparent 62%),linear-gradient(160deg,#2b2f36,#1b1e23)}
+html[data-skin="graphite"] .lg-mbrand .lg-mark{background:#2b2f36}
+/* dark mode, cool greys */
+html[data-skin="graphite"][data-theme="dark"]{--c-card:#1f2329;--c-paper:20 22 26;--c-line:52 58 67;--c-ink:236 239 243;--c-mute:154 163 175}
+html[data-skin="graphite"][data-theme="dark"] body{background:#14161a;color:#ecf0f3}
+html[data-skin="graphite"][data-theme="dark"] .bg-white{background-color:#1f2329}
+html[data-skin="graphite"][data-theme="dark"] .bg-paper{background-color:#262b32}
+html[data-skin="graphite"][data-theme="dark"] .text-ink,html[data-skin="graphite"][data-theme="dark"] .text-brand-dark{color:#ecf0f3}
+html[data-skin="graphite"][data-theme="dark"] .text-mute{color:#9aa3af}
+html[data-skin="graphite"][data-theme="dark"] .text-brand,html[data-skin="graphite"][data-theme="dark"] .fxc-link{color:#f5a24d}
+html[data-skin="graphite"][data-theme="dark"] .border-line,html[data-skin="graphite"][data-theme="dark"] .divide-line>:not([hidden])~:not([hidden]){border-color:#343a43}
+html[data-skin="graphite"][data-theme="dark"] .bg-brand-soft{background-color:rgb(242 140 40/.18)}
+html[data-skin="graphite"][data-theme="dark"] .bg-brand-dark,html[data-skin="graphite"][data-theme="dark"] .fxd-panel{background-color:#1a1d22}
+
+/* ---------- moving background: GEARS ---------- */
+html[data-skin="graphite"] #fx-bg .fx-par,html[data-skin="graphite"] #fx-bg #fx-cv{display:none}
+html[data-skin="graphite"] #fx-bg .fx-grid{background-image:radial-gradient(rgb(43 47 54/.10) 1.2px,transparent 1.5px)}
+#fx-bg .fx-gears{position:absolute;inset:0;overflow:hidden}
+#fx-bg .fx-gear{position:absolute;will-change:transform;fill:rgb(43 47 54/.075);stroke:rgb(43 47 54/.16);stroke-width:1.5;animation:fx-spin var(--t) linear infinite;animation-direction:var(--dir)}
+#fx-bg .fx-gear.o{fill:rgb(242 140 40/.10);stroke:rgb(242 140 40/.38)}
+html[data-theme="dark"] #fx-bg .fx-gear{fill:rgb(255 255 255/.05);stroke:rgb(255 255 255/.12)}
+html[data-theme="dark"] #fx-bg .fx-gear.o{fill:rgb(242 140 40/.09);stroke:rgb(242 140 40/.34)}
+@keyframes fx-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#fx-bg .fx-gear{animation:none}}
+html[data-skin="graphite"].fx-on .app-main table:not(.gt) tbody tr:hover,html[data-skin="graphite"] .fxc-table tr.click:hover td,html[data-skin="graphite"] .fxc-table tr.click:focus-visible td{background-color:rgb(253 240 224/.8)}
+html[data-skin="graphite"] .bg-wait-soft,html[data-skin="graphite"] .fxc-warn,html[data-skin="graphite"] .fxc-note{background:#fdf1de}
+html[data-skin="graphite"] .fxc-note{border-color:rgb(242 140 40/.5);color:#5a3a10}
+html[data-skin="graphite"][data-theme="dark"].fx-on .app-main table:not(.gt) tbody tr:hover{background-color:rgb(242 140 40/.10)}

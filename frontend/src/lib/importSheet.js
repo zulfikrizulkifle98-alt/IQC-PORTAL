@@ -52,6 +52,7 @@ export async function unzip(buf) {
     p += 46 + nl + xl + cl;
   }
   return {
+    bytes: async (n2) => { const f = files[n2]; if (!f) return null; return f.method === 0 ? f.data : await inflate(f.data); },
     has: (n2) => !!files[n2], names: () => Object.keys(files),
     text: async (n2) => { const f = files[n2]; if (!f) return null; return dec.decode(f.method === 0 ? f.data : await inflate(f.data)); },
   };

@@ -21,6 +21,7 @@ import { checkInspectionWrite, checkInspectionDelete } from '../workflow.js';
 
 const WRITE = { roles: ['admin', 'inspector'] };
 const SIGN = { roles: ['admin', 'inspector', 'executive', 'manager'] };   // inspections: reviewers may sign off
+const CAT = { roles: ['admin', 'inspector', 'executive', 'manager'] };   // catalog: everybody who prepares or approves a checksheet revision
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 function checkInspection(id, d) {
@@ -31,6 +32,29 @@ function checkInspection(id, d) {
 function checkSupplier(name, d) {
   if (!isObj(d) || d.supplier !== name) throw new HttpError(400, 'Supplier "supplier" must match the address.');
   if (!Array.isArray(d.models)) throw new HttpError(400, 'Supplier needs a "models" list.');
+}
+
+// CHECKSHEET REVISIONS (catalog parts). A new spec is first a DRAFT (part.specDraft, prepared by someone). It becomes the live spec
+// (part.spec, with its revision history in spec.revisions) only when a manager or admin approves it, and an approval is signed
+// with the approver's own name. Executives and managers may only touch specDraft / spec; inspectors and admins keep full catalog rights.
+const partsOf = (sup) => { const m = new Map(); for (const mo of sup?.models || []) for (const p of mo.parts || []) m.set(`${mo.model}|${p.partNumber}`, p); return m; };
+const strip = (sup) => JSON.stringify(sup && { ...sup, models: (sup.models || []).map((mo) => ({ ...mo, parts: (mo.parts || []).map(({ spec, specDraft, ...r }) => r) })) });
+function checkCatalogWrite(old, d, user) {
+  const full = ['admin', 'inspector'].includes(user.role);
+  if (!full && strip(old) !== strip(d)) throw new HttpError(403, 'Your role can only prepare or approve checksheet revisions.');
+  const before = partsOf(old);
+  for (const [k, p] of partsOf(d)) {
+    const o = before.get(k);
+    if (!o) continue;
+    if (JSON.stringify(p.specDraft ?? null) !== JSON.stringify(o.specDraft ?? null) && p.specDraft && p.specDraft.preparedBy?.name !== user.name)
+      throw new HttpError(403, 'A revision draft must be signed by the person who prepared it.');
+    if (JSON.stringify(p.spec ?? null) !== JSON.stringify(o.spec ?? null)) {
+      const rev = (p.spec?.revisions || [])[0];
+      if (!['admin', 'manager'].includes(user.role)) throw new HttpError(403, 'Only a manager or admin can approve a checksheet revision.');
+      if (!rev?.approvedBy?.name || rev.approvedBy.name !== user.name) throw new HttpError(403, 'The revision must be approved with your own name.');
+      if (user.role !== 'admin' && rev.preparedBy?.name === user.name) throw new HttpError(403, 'You cannot approve a revision that you prepared yourself.');
+    }
+  }
 }
 function checkAql(d) {
   if (!isObj(d) || !isObj(d.AQL_TABLE) || !isObj(d.LETTER_N) || !isObj(d.LEVEL_LETTERS) || !Array.isArray(d.LOT_UPPER_BOUNDS))
@@ -63,11 +87,11 @@ export function dataRoutes(router, { repo, reports }) {
       if (!r) throw new HttpError(404, 'Not found.');
       if (afterDelete) safely(() => afterDelete(params.key));
       return r;
-    }, write === SIGN ? WRITE : write);
+    }, write === SIGN || write === CAT ? WRITE : write);
   };
   collection('inspections', 'inspections', checkInspection, { write: SIGN, beforePut: checkInspectionWrite, beforeDelete: checkInspectionDelete,
     afterPut: (doc) => reports.save(doc), afterDelete: (id) => reports.remove(id) });
-  collection('suppliers', 'suppliers', checkSupplier);
+  collection('suppliers', 'suppliers', checkSupplier, { write: CAT, beforePut: checkCatalogWrite });
 
   router.add('GET', '/settings/:key', ({ params }) => {
     if (!SETTINGS[params.key]) throw new HttpError(404, 'Unknown setting.');

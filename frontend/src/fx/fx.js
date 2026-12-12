@@ -28,6 +28,48 @@
     '<i class="fx-blob b4"></i><i class="fx-blob b5"></i></div>' +
     '<canvas id="fx-cv"></canvas>';
   document.body.insertBefore(bg, document.body.firstChild);
+  /* GEARS (theme "Graphite and orange"): slowly turning gears, drawn as SVG. Meshing pairs turn in opposite directions,
+     the time of one turn is in proportion to the number of teeth. */
+  function gearSvg(teeth, R, o) {
+    var r = R * 0.82, hole = R * 0.28, n = teeth * 4, pts = [], i, a, rad;
+    for (i = 0; i < n; i++) {
+      a = (i / n) * Math.PI * 2; rad = (i % 4 === 0 || i % 4 === 1) ? R : r;
+      pts.push((R + rad * Math.cos(a)).toFixed(1) + ',' + (R + rad * Math.sin(a)).toFixed(1));
+    }
+    var spokes = '';
+    for (i = 0; i < 6; i++) { a = (i / 6) * Math.PI * 2 + 0.26; spokes += 'M' + (R + (hole + 6) * Math.cos(a)).toFixed(1) + ' ' + (R + (hole + 6) * Math.sin(a)).toFixed(1) + 'L' + (R + (r * 0.78) * Math.cos(a)).toFixed(1) + ' ' + (R + (r * 0.78) * Math.sin(a)).toFixed(1); }
+    return '<polygon points="' + pts.join(' ') + '"/><circle cx="' + R + '" cy="' + R + '" r="' + hole + '" fill="none"/>' +
+      '<circle cx="' + R + '" cy="' + R + '" r="' + (r * 0.8) + '" fill="none"/><path d="' + spokes + '" fill="none"/>';
+  }
+  function gear(x, y, teeth, R, secs, dir, cls, rot) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('class', 'fx-gear ' + (cls || ''));
+    s.setAttribute('viewBox', '0 0 ' + R * 2 + ' ' + R * 2); s.setAttribute('width', R * 2); s.setAttribute('height', R * 2);
+    s.style.left = (x - R) + 'px'; s.style.top = (y - R) + 'px';
+    s.style.setProperty('--t', secs + 's'); s.style.setProperty('--dir', dir > 0 ? 'normal' : 'reverse');
+    s.innerHTML = gearSvg(teeth, R);
+    if (rot) s.style.transform = 'rotate(' + rot + 'deg)';
+    return s;
+  }
+  function buildGears() {
+    var g = document.createElement('div'); g.className = 'fx-gears';
+    var W = window.innerWidth, H = window.innerHeight, big = Math.max(W, H) * 0.30, R1 = Math.max(150, Math.min(320, big));
+    var T1 = 24, T2 = 14, T3 = 10, base = 150;                 /* teeth and seconds per turn (base for T1) */
+    var R2 = R1 * T2 / T1, R3 = R1 * T3 / T1, p1 = R1 * 0.91, p2 = R2 * 0.91, p3 = R3 * 0.91;
+    var cx = W - R1 * 0.35, cy = H - R1 * 0.30;                  /* big gear, bottom right, partly off screen */
+    g.appendChild(gear(cx, cy, T1, R1, base, 1, '', 0));
+    var a2 = -Math.PI * 0.80;                                    /* second gear meshes up and to the left of the big one */
+    g.appendChild(gear(cx + (p1 + p2) * Math.cos(a2), cy + (p1 + p2) * Math.sin(a2), T2, R2, base * T2 / T1, -1, 'o', 180 / T2));
+    var a3 = a2 - 0.72, x2 = cx + (p1 + p2) * Math.cos(a2), y2 = cy + (p1 + p2) * Math.sin(a2);
+    g.appendChild(gear(x2 + (p2 + p3) * Math.cos(a3), y2 + (p2 + p3) * Math.sin(a3), T3, R3, base * T3 / T1, 1, '', 180 / T3));
+    /* a pair in the top left corner */
+    var R4 = R1 * 0.62, R5 = R4 * 0.55, q4 = R4 * 0.91, q5 = R5 * 0.91, x4 = R4 * 0.15, y4 = R4 * 0.1;
+    g.appendChild(gear(x4, y4, 18, R4, base * 0.75, -1, '', 0));
+    g.appendChild(gear(x4 + (q4 + q5) * Math.cos(0.62), y4 + (q4 + q5) * Math.sin(0.62), 10, R5, base * 0.75 * 10 / 18, 1, 'o', 18));
+    bg.insertBefore(g, bg.firstChild.nextSibling);
+  }
+  if (root.getAttribute('data-skin') === 'graphite') buildGears();
+
 
   var prog = document.createElement('div');
   prog.className = 'fx-prog';

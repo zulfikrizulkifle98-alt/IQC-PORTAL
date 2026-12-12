@@ -28,7 +28,10 @@
 .iqc.land { width: 1500px; page: land; }
 @page land { size: A4 landscape; margin: 7mm; }
 @media print {
-  .sheet-wrap.land { zoom: 0.66 !important; }
+  /* A4 landscape, 7mm margins = 283 x 196 mm: the 1500px form fills the full width and height */
+  .sheet-wrap.land { zoom: 0.7 !important; }
+  .iqc.land .sheet { min-height: 1038px; }
+  .iqc.land table.dims td.m { height: 52px; }
 }
 .iqc table.appr tr.tall td { height: 22px; }
 
@@ -41,3 +44,10 @@
 .iqc table.appr td.m { text-align: center; font-size: 11px; }
 .iqc table.appr td.m.off { background: #d9d9d9; }
 .iqc table.appr td.m.ng { color: #c0392b; font-weight: 700; }
+
+/* backing material: the appearance table fills the full height of the box, so the line below "Visual & Surface Appearance" is one straight line */
+.iqc .vis-split .vis-side { display: flex; flex-direction: column; }
+.iqc .vis-split .vis-side table.vis { flex: 1 1 auto; }
+
+/* backing material: a straight line between the "Visual & Surface Appearance" title and the Sampling Standard row / sketch box */
+.iqc .section-h + .vis-split { border-top: 1px solid var(--line); }

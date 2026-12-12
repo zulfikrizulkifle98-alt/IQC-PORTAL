@@ -18,6 +18,8 @@ import { userRoutes } from './routes/users.js';
 import { dataRoutes } from './routes/data.js';
 import { syncRoutes } from './routes/sync.js';
 import { reportRoutes } from './routes/reports.js';
+import { logkeeperRoutes } from './routes/logkeeper.js';
+import { reportFileRoutes } from './routes/reportfiles.js';
 import { makeReports } from './reports.js';
 
 export function createApp(config) {
@@ -48,6 +50,8 @@ export function createApp(config) {
   dataRoutes(router, ctxShared);
   syncRoutes(router, ctxShared);
   reportRoutes(router, ctxShared);
+  logkeeperRoutes(router, ctxShared);
+  reportFileRoutes(router, ctxShared);
 
   const send = (res, status, body) => {
     const json = JSON.stringify(body ?? null);
