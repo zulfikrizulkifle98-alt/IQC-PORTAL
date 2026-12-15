@@ -14,7 +14,8 @@ import { useState } from 'react';
 import { Check, CornerUpLeft, Send } from 'lucide-react';
 import { useAuth } from '../api/authContext';
 import { useStore } from '../store/useStore';
-import { SigPad } from '../extras';
+import StampPicker from './StampPicker';
+import { fmtDate } from '../lib/utils';
 import { today } from '../lib/utils';
 import { STAGE_LABEL, canReturn, historyOf, lastBy, nextAction, returnedNote, stageOf } from '../lib/approval';
 import { btnGhost, btnPrimary, inputCls } from './styles';
@@ -29,32 +30,37 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
   const updateLine = useStore((s) => s.updateLine);
   const stage = stageOf(line);
   const action = nextAction(user.role, line);
-  const [sig, setSig] = useState('');
   const [note, setNote] = useState('');
   const [returning, setReturning] = useState(false);
   const [msg, setMsg] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const me = user.name || user.username;
   const back = returnedNote(line);
 
   const stamp = (to, extraSheet, noteText) => {
     const entry = { stage: to, by: user.username, name: me, at: new Date().toISOString(), ...(noteText ? { note: noteText } : {}) };
     updateLine(insp.id, line.partNumber, { sheet: { ...sheet, ...extraSheet }, flow: { stage: to, history: [...historyOf(line), entry] } });
-    setSig(''); setNote(''); setReturning(false); setMsg('');
+    setNote(''); setReturning(false); setMsg('');
   };
 
   const go = () => {
     setMsg('');
     if (action === 'submit') {
       if (!ready) return setMsg('Finish the inspection first: every required piece and measurement must be keyed in.');
-      const cs = (sheet.checkedBy && sheet.checkedBy.sig) || user.stamp;
-      if (!cs) return setMsg('Draw your signature under "Checked by" in the Key in tab first.');
-      return stamp('submitted', { checkedBy: { name: me, date: today(), sig: cs } });
+      if (!user.stamp) return setMsg('Choose your stamp first (button under your name), then submit.');
+      return setConfirming(true);   // the real submit happens after the person confirms (doSubmit)
     }
     const own = action === 'verify' ? lastBy(line, 'submitted') : lastBy(line, 'verified');
     if (user.role !== 'admin' && own && own.by === user.username) return setMsg(action === 'verify' ? 'You submitted this checksheet, so another person must verify it.' : 'You verified this checksheet, so another person must approve it.');
-    if (!sig) return setMsg('Draw your signature first, or upload your stamp (admin: Users).');
-    if (action === 'verify') return stamp('verified', { verifiedBy: { name: me, date: today(), sig } });
-    return stamp('approved', { approvedBy: { name: me, date: today(), sig } });
+    if (!user.stamp) return setMsg('Choose your stamp first (button under your name), then ' + (action === 'verify' ? 'verify.' : 'approve.'));
+    if (action === 'verify') return stamp('verified', { verifiedBy: { name: me, date: today(), sig: user.stamp } });
+    return stamp('approved', { approvedBy: { name: me, date: today(), sig: user.stamp } });
+  };
+
+  const doSubmit = () => {
+    setConfirming(false);
+    // name = full name of the account, date = inspection date of this checksheet, signature = the user's stamp
+    stamp('submitted', { checkedBy: { name: me, date: sheet.dateInspected || today(), sig: user.stamp } });
   };
 
   const sendBack = () => {
@@ -86,13 +92,28 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
       {back && <div className="apv-returned" role="status"><CornerUpLeft size={15} /><span><b>Returned by {back.name || back.by}:</b> {back.note}</span></div>}
       {stage === 'draft' && !action && <p className="apv-note">Only an inspector can key in this checksheet. It will appear here for sign-off once submitted.</p>}
 
-      {(action === 'verify' || action === 'approve') && (
+      {action && (
         <div className="apv-sign">
-          <div className="apv-who">Signing as <b>{me}</b> ({user.role})</div>
-          <SigPad auto value={sig} label={action === 'verify' ? 'Verified by' : 'Approved by'} onChange={setSig} />
+          <StampPicker
+            title={{ submit: 'Checked by', verify: 'Verified by', approve: 'Approved by' }[action]}
+            role={{ submit: 'Quality inspector', verify: 'Executive', approve: 'Manager' }[action]}
+            date={fmtDate(action === 'submit' ? (sheet.dateInspected || today()) : today())} />
+          <p className="apv-note">Your name comes from Users{action === 'submit' ? ', the date is the inspection date' : ', the date is today'}, and your stamp is added automatically. Nothing to sign by hand.</p>
         </div>
       )}
-      {action === 'submit' && <p className="apv-note">Signing as <b>{me}</b>. {user.stamp ? 'Your stamp is used automatically when you submit.' : ''} Or draw your signature under "Checked by" at the bottom of the Key in tab, then submit.</p>}
+
+      {confirming && (
+        <div className="confirm-back" role="dialog" aria-modal="true" aria-label="Submit for verification">
+          <div className="confirm-box">
+            <h3>Submit for verification?</h3>
+            <p><b>Warning:</b> after you submit, you cannot take it back or edit this checksheet. Only an executive or manager can return it to you.</p>
+            <div className="confirm-btns">
+              <button type="button" className={btnGhost} onClick={() => setConfirming(false)}>Cancel</button>
+              <button type="button" className={btnPrimary} onClick={doSubmit}>Continue</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {msg && <div className="apv-msg" role="alert">{msg}</div>}
 

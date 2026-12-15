@@ -70,12 +70,12 @@ test('inspector can save, viewer cannot', async () => {
 test('bad documents are rejected', async () => {
   assert.equal((await call('PUT', '/inspections/a2', { token: inspector, body: insp('other') })).status, 400);
   assert.equal((await call('PUT', '/inspections/a2', { token: inspector, body: { id: 'a2' } })).status, 400);
-  assert.equal((await call('PUT', '/suppliers/ACME', { token: inspector, body: { supplier: 'ACME' } })).status, 400);
+  assert.equal((await call('PUT', '/suppliers/ACME', { token: admin, body: { supplier: 'ACME' } })).status, 400);
 });
 
 test('suppliers with spaces in the name', async () => {
   const name = 'Menang Nusantara / Sdn Bhd';
-  const put = await call('PUT', '/suppliers/' + encodeURIComponent(name), { token: inspector, body: { supplier: name, models: [] } });
+  const put = await call('PUT', '/suppliers/' + encodeURIComponent(name), { token: admin, body: { supplier: name, models: [] } });
   assert.equal(put.status, 200);
   assert.equal((await call('GET', '/suppliers', { token: viewer })).json[0].supplier, name);
 });
@@ -355,6 +355,12 @@ test('user stamp: admin uploads it, the user gets it from /auth/me, bad data and
   assert.equal((await call('PATCH', `/users/${ins.id}`, { token: inspector, body: { stamp: png } })).status, 403);
   assert.equal((await call('GET', '/auth/me', { token: inspector })).json.user.stamp, png);
   assert.equal((await call('PATCH', `/users/${ins.id}`, { token: admin, body: { stamp: '' } })).json.stamp, '');
+  // a person can choose his or her own stamp
+  assert.equal((await call('PUT', '/auth/stamp', { token: inspector, body: { stamp: png } })).json.stamp, png);
+  assert.equal((await call('GET', '/auth/me', { token: inspector })).json.user.stamp, png);
+  assert.equal((await call('PUT', '/auth/stamp', { token: inspector, body: { stamp: 'http://evil/x.png' } })).status, 400);
+  assert.equal((await call('PUT', '/auth/stamp', { body: { stamp: png } })).status, 401);
+  assert.equal((await call('PUT', '/auth/stamp', { token: inspector, body: { stamp: '' } })).json.stamp, '');
 });
 
 test('checksheet revisions: executive can only prepare a draft, manager approves with own name, not own draft', async () => {
@@ -379,5 +385,32 @@ test('checksheet revisions: executive can only prepare a draft, manager approves
   assert.equal((await call('PUT', '/suppliers/REVCO', { token: mgr, body: live(rev('Rev Manager', 'Rev Manager')) })).status, 403);   // own draft
   assert.equal((await call('PUT', '/suppliers/REVCO', { token: mgr, body: live(rev('Rev Exec', 'Rev Manager')) })).status, 200);
   const other = { ...sup, supplier: 'REVCO', models: [{ model: 'M2', parts: [] }] };
-  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: other })).status, 403);   // an executive cannot edit other catalog data
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: inspector, body: other })).status, 403);   // master data: an inspector can only view
+  assert.equal((await call('DELETE', '/suppliers/REVCO', { token: inspector })).status, 403);
+  assert.equal((await call('GET', '/suppliers/REVCO', { token: inspector })).status, 200);
+  assert.equal((await call('PUT', '/suppliers/REVCO', { token: exe, body: other })).status, 200);   // executive may edit master data (specs still need approval)
+});
+
+test('revision history read from the Excel form: manager or admin loads it once, others and repeats are refused', async () => {
+  await call('POST', '/users', { token: admin, body: { username: 'imp_mgr', name: 'Imp Manager', role: 'manager', password: 'Passw0rd!23' } });
+  await call('POST', '/users', { token: admin, body: { username: 'imp_exe', name: 'Imp Exec', role: 'executive', password: 'Passw0rd!23' } });
+  const mgr = (await login('imp_mgr', 'Passw0rd!23')).json.token, exe = (await login('imp_exe', 'Passw0rd!23')).json.token;
+  const mk = (spec) => ({ supplier: 'IMPCO', models: [{ model: 'M', parts: [{ partNumber: 'P1', partName: 'x', spec }] }] });
+  assert.equal((await call('PUT', '/suppliers/IMPCO', { token: admin, body: mk({ aql: '1.5', revisions: [] }) })).status, 200);
+  const hist = [{ no: 1, date: '10.03.2026', content: 'b', preparedBy: { name: 'A' }, approvedBy: { name: 'B' }, imported: true }, { no: 0, date: '09.12.2025', content: 'New Establish', preparedBy: { name: 'A' }, approvedBy: { name: 'B' }, imported: true }];
+  assert.equal((await call('PUT', '/suppliers/IMPCO', { token: exe, body: mk({ aql: '1.0', revisions: hist }) })).status, 403);   // executive cannot load it live
+  assert.equal((await call('PUT', '/suppliers/IMPCO', { token: mgr, body: mk({ aql: '1.0', revisions: hist }) })).status, 200);
+  assert.equal((await call('PUT', '/suppliers/IMPCO', { token: mgr, body: mk({ aql: '1.5', revisions: hist.map((r) => ({ ...r, content: 'changed' })) }) })).status, 403);   // history already there: no second import
+});
+
+test('first setup of a part is saved straight away; later spec changes still need a revision', async () => {
+  await call('POST', '/users', { token: admin, body: { username: 'fs_exe', name: 'FS Exec', role: 'executive', password: 'Passw0rd!23' } });
+  const exe = (await login('fs_exe', 'Passw0rd!23')).json.token;
+  const mk = (spec) => ({ supplier: 'FSCO', models: [{ model: 'M', parts: [{ partNumber: 'P1', partName: 'x', ...(spec ? { spec } : {}) }] }] });
+  assert.equal((await call('PUT', '/suppliers/FSCO', { token: admin, body: mk(null) })).status, 200);   // part created, not set up yet
+  const first = [{ no: 0, date: '15.12.2026', content: 'New Establish', preparedBy: { name: 'FS Exec' }, approvedBy: { name: 'FS Exec' }, initial: true }];
+  assert.equal((await call('PUT', '/suppliers/FSCO', { token: inspector, body: mk({ aql: '1.5', revisions: first }) })).status, 403);   // inspector: view only
+  assert.equal((await call('PUT', '/suppliers/FSCO', { token: exe, body: mk({ aql: '1.5', revisions: [{ no: 0, content: 'x', preparedBy: { name: 'a' }, approvedBy: { name: 'b' } }] }) })).status, 403);   // not flagged
+  assert.equal((await call('PUT', '/suppliers/FSCO', { token: exe, body: mk({ aql: '1.5', revisions: first }) })).status, 200);
+  assert.equal((await call('PUT', '/suppliers/FSCO', { token: exe, body: mk({ aql: '1.0', revisions: first }) })).status, 403);   // now set up: a change needs an approved revision
 });

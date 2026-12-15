@@ -146,6 +146,27 @@ const HEADWORDS = new Set(['no', 'inspectioncheckpoint', 'specification', 'tools
 const data = (v) => (v && !HEADWORDS.has(key(v)) ? v : '');
 const MAX_ROWS = 40;
 
+// ---- revision history: the table "Rev no | Rev Date | Rev Content | Prepared by | Approved by" at the top of the form ----
+const dotFmt = (d) => `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`;
+// Excel keeps a date as a day number (e.g. 46000); a typed date stays text
+const niceDate = (v) => { const t = String(v || '').trim(); if (/^\d{5}(\.\d+)?$/.test(t) && +t > 20000 && +t < 80000) return dotFmt(new Date(Math.round((+t - 25569) * 86400000))); return t.replace(/\//g, '.').replace(/-/g, '.'); };
+export function extractRevisions(sheet) {
+  const head = findCells(sheet, (k) => k === 'revno')[0]; if (!head) return [];
+  const row = sheet.rows[head.r] || [];
+  const col = (name) => { const i = row.findIndex((v) => v && key(v) === name); return i; };
+  const cDate = col('revdate'), cCont = col('revcontent'), cBy = col('preparedby'), cAppr = col('approvedby');
+  const out = [];
+  for (let r = head.r + 1; r <= head.r + 12; r++) {
+    const no = cell(sheet, r, head.c), date = cDate >= 0 ? cellMerged(sheet, r, cDate) : '', content = cCont >= 0 ? cellMerged(sheet, r, cCont) : '';
+    if (!date && !content) continue;
+    const n = parseInt(String(no).replace(/\D+/g, ''), 10);
+    if (!Number.isFinite(n)) continue;
+    const d = niceDate(date);
+    out.push({ no: n, date: d, content: String(content).trim(), preparedBy: { name: cBy >= 0 ? cellMerged(sheet, r, cBy) : '', date: d, sig: '' }, approvedBy: { name: cAppr >= 0 ? cellMerged(sheet, r, cAppr) : '', date: d, sig: '' }, imported: true });
+  }
+  return out.sort((a, b) => b.no - a.no);   // newest first, like the printed form
+}
+
 export function extractSpec(sheet, formatKey) {
   const lay = layoutOf({ format: formatKey });
   const spec = {};

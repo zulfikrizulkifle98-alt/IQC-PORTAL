@@ -34,6 +34,7 @@ import * as AQL from "./data/aql";
 import { useStore } from "./store/useStore";
 import { useAuth } from "./api/authContext";
 import { getSyncStatus, subscribeSync } from "./api/sync";
+import { lotStatus } from "./lib/approval";
 import { dueInfo, dueList, dueText, dueClass, REGION_LABEL } from "./lib/due";
 import Breadcrumbs from "./components/Breadcrumbs";
 import { countWaiting } from "./lib/approval";
@@ -181,10 +182,7 @@ function recheckLots(inspections) {
   return out.sort((a, b) => a.days - b.days);
 }
 
-export const useRecheckCount = function () {
-  const ins = useStore((s) => s.inspections);
-  return useMemo(() => recheckLots(ins).filter((x) => x.days <= 0).length, [ins]);
-};
+export const useRecheckCount = function () { return 0; };   // the Recheck due list was removed from the portal
 export const RecheckBadge = function RecheckBadge({ mobile }) {
   const n = useRecheckCount();
   if (!n) return null;
@@ -565,43 +563,81 @@ const rowGo = (nav, id) => ({ className: 'click', tabIndex: 0, onClick: () => na
 const partsText = (i) => (i.lines.length ? i.lines.map((l) => l.partName + (l.lotNumber ? ' (' + l.lotNumber + ')' : '')).join(', ') : 'Parts not entered yet');
 const resultText = (i) => { if (i.status !== 'complete') return ''; const p = i.lines.filter((l) => l.judgment === 'pass').length, r = i.lines.filter((l) => l.judgment === 'reject').length; return p + ' Pass / ' + r + ' Reject'; };
 
+/* ---- small SVG charts for the dashboard ---- */
+const COL = { pass: '#2d7a58', rej: '#c93b3b', wait: '#d98a1d', fin: '#2563eb', brand: '#c8502d', mute: '#9a8f88' };
+const Donut = ({ parts, total }) => {
+  const R = 52, C = 2 * Math.PI * R; let off = 0;
+  return h('svg', { viewBox: '0 0 140 140', className: 'dp-donut', role: 'img', 'aria-label': 'Lots by status' },
+    h('circle', { cx: 70, cy: 70, r: R, fill: 'none', stroke: 'rgb(var(--c-line))', strokeWidth: 16 }),
+    total > 0 && parts.filter((x) => x.n > 0).map((x) => { const len = (x.n / total) * C, el = h('circle', { key: x.k, cx: 70, cy: 70, r: R, fill: 'none', stroke: x.c, strokeWidth: 16, strokeDasharray: len + ' ' + (C - len), strokeDashoffset: -off, transform: 'rotate(-90 70 70)' }); off += len; return el; }),
+    h('text', { x: 70, y: 68, textAnchor: 'middle', className: 'dp-donut-n' }, total),
+    h('text', { x: 70, y: 86, textAnchor: 'middle', className: 'dp-donut-l' }, 'receivings'));
+};
+const DayBars = ({ days }) => {
+  const W = 640, H = 190, pad = 22, max = Math.max(4, ...days.map((x) => x.pass + x.rej)), bw = Math.min(34, (W - pad * 2) / days.length - 6);
+  const step = (W - pad * 2) / days.length, yv = (v) => H - 26 - (v / max) * (H - 46);
+  return h('svg', { viewBox: '0 0 ' + W + ' ' + H, className: 'dp-bars', role: 'img', 'aria-label': 'Parts accepted and rejected per day' },
+    [0, 0.5, 1].map((f) => h('line', { key: f, x1: pad, x2: W - pad, y1: yv(max * f), y2: yv(max * f), stroke: 'rgb(var(--c-line))', strokeDasharray: f ? '3 4' : '' })),
+    [0, 0.5, 1].map((f) => h('text', { key: 't' + f, x: 2, y: yv(max * f) + 4, className: 'dp-ax' }, Math.round(max * f))),
+    days.map((x, i) => { const cx = pad + step * i + step / 2, hp = (x.pass / max) * (H - 46), hr = (x.rej / max) * (H - 46);
+      return h('g', { key: x.k }, h('title', null, fmtD(x.k) + ': ' + x.pass + ' accepted, ' + x.rej + ' rejected'),
+        h('rect', { x: cx - bw / 2, y: H - 26 - hp, width: bw, height: hp, fill: COL.pass, rx: 3 }),
+        h('rect', { x: cx - bw / 2, y: H - 26 - hp - hr, width: bw, height: hr, fill: COL.rej, rx: 3 }),
+        (days.length <= 14 || i % 3 === 0) && h('text', { x: cx, y: H - 8, textAnchor: 'middle', className: 'dp-ax' }, x.k.slice(8) + '/' + x.k.slice(5, 7))); }));
+};
+const HBar = ({ label, n, of, color, note }) => h('div', { className: 'dp-hb' },
+  h('div', { className: 'dp-hb-top' }, h('span', null, label), h('b', null, note || n)),
+  h('div', { className: 'dp-hb-track' }, h('div', { className: 'dp-hb-fill', style: { width: (of ? Math.max(of > 0 && n > 0 ? 3 : 0, (n / of) * 100) : 0) + '%', background: color } })));
+const Panel = (title, sub, body, cls, action) => h('section', { className: 'dp-panel ' + (cls || '') },
+  h('div', { className: 'dp-ph' }, h('div', null, h('h2', null, title), sub && h('p', null, sub)), action), body);
+
 export const DashboardTable = function DashboardTable() {
   const ins = useStore((s) => s.inspections);
-  const nav = RR.useNavigate(), loc = RR.useLocation();
+  const catalog = useStore((s) => s.catalog);
+  const nav = RR.useNavigate();
   const [range, setRange] = useState(14);
   const lines = ins.flatMap((i) => i.lines);
-  const done = ins.filter((i) => i.status === 'complete'), pend = ins.filter((i) => i.status === 'pending');
+  const done = ins.filter((i) => i.status === 'complete');
   const rej = done.reduce((n, i) => n + i.lines.filter((l) => l.judgment === 'reject').length, 0);
-  const rc = useMemo(() => recheckLots(ins), [ins]);
-  const catalog = useStore((s) => s.catalog);
+  const st = useMemo(() => { const c = { pending: 0, progress: 0, finished: 0, complete: 0 }; ins.forEach((i) => { c[lotStatus(i)]++; }); return c; }, [ins]);
   const dl = useMemo(() => dueList(ins, catalog), [ins, catalog]);
-  useEffect(() => { if (/show=recheck/.test(loc.search)) setTimeout(() => { const el = document.getElementById('fx-recheck'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200); }, [loc.search]);
+  const late = dl.filter((x) => x.d.left < 0).length;
+  const wait = useMemo(() => { const w = { v: 0, a: 0 }; lines.forEach((l) => { if (l.category === 'similar' || !l.sheet) return; const g = l.flow && l.flow.stage; if (g === 'submitted') w.v++; else if (g === 'verified') w.a++; }); return w; }, [lines]);
   const days = useMemo(() => {
     const m = new Map(), end = new Date(); end.setHours(0, 0, 0, 0);
-    for (let i = 0; i < range; i++) { const d = new Date(end); d.setDate(d.getDate() - i); m.set(dayKey(d), { k: dayKey(d), pass: 0, rej: 0 }); }
+    for (let i = range - 1; i >= 0; i--) { const d = new Date(end); d.setDate(d.getDate() - i); m.set(dayKey(d), { k: dayKey(d), pass: 0, rej: 0 }); }
     ins.forEach((i) => { if (i.status !== 'complete') return; const x = m.get((i.inspectedAt || i.dateReceived || '').slice(0, 10)); if (!x) return; i.lines.forEach((l) => { if (l.judgment === 'pass') x.pass++; else if (l.judgment === 'reject') x.rej++; }); });
-    return Array.from(m.values()).filter((x) => x.pass + x.rej > 0);
+    return Array.from(m.values());
   }, [ins, range]);
   const tp = days.reduce((a, x) => a + x.pass, 0), tr = days.reduce((a, x) => a + x.rej, 0);
-  return h('div', { className: 'space-y-6' },
+  const sup = useMemo(() => { const m = new Map(); done.forEach((i) => i.lines.forEach((l) => { if (l.judgment !== 'pass' && l.judgment !== 'reject') return; const x = m.get(i.supplier) || { s: i.supplier, n: 0, r: 0 }; x.n++; if (l.judgment === 'reject') x.r++; m.set(i.supplier, x); })); return [...m.values()].sort((a, b) => b.r / b.n - a.r / a.n || b.n - a.n).slice(0, 5); }, [ins]);
+  const go = (q) => () => nav('/inspections?status=' + q);
+  const kpi = (label, v, cls, q) => h('button', { key: label, type: 'button', className: 'dp-kpi ' + cls, onClick: go(q) }, h('span', { className: 'dp-kl' }, label), h('span', { className: 'dp-kn' }, h(CountUp, { value: v })));
+  return h('div', { className: 'space-y-5' },
     h(UI.PageTitle, { title: 'Dashboard', action: h(RR.Link, { to: '/inspections/new', className: 'fxc-btn fxc-btn-p' }, 'New receiving') }),
-    Sec('Summary', null, Tbl([{ t: 'Received', r: 1 }, { t: 'Pending', r: 1 }, { t: 'Complete', r: 1 }, { t: 'Rejected parts', r: 1 }],
-      [h('tr', { key: 's' }, [ins.length, pend.length, done.length, rej].map((v, i) => h('td', { key: i, className: 'r fxc-num ' + ['', 'fxc-wt', 'fxc-bt', 'fxc-rt'][i] }, h(CountUp, { value: v }))))])),
     h(BackupReminder),
-    dl.length > 0 && Sec('Inspection due', 'Goods received but not inspected yet. Local suppliers: within 1 day. Overseas suppliers: within 3 days.', Tbl(['Supplier', 'Type', 'DO number', 'Received', 'Inspect by', 'Status'],
-      dl.map((x) => h('tr', { key: x.ins.id, ...rowGo(nav, x.ins.id) }, h('td', null, x.ins.supplier), h('td', null, REGION_LABEL[x.d.region]), h('td', null, x.ins.doNumber), h('td', null, fmtD(x.ins.dateReceived)), h('td', null, fmtD(x.d.due)),
-        h('td', null, h('span', { className: 'fxc-pill ' + dueClass(x.d) }, dueText(x.d))))))),
-    rc.length > 0 && Sec('Recheck due', 'Lots to inspect again: last inspected about 3 months ago.', Tbl(['Part', 'Supplier', 'Lot', 'Last inspected', 'Recheck date', 'Status'],
-      rc.map((x) => h('tr', { key: x.key }, h('td', null, x.partNumber + ' ' + x.partName), h('td', null, x.supplier), h('td', null, x.lot), h('td', null, fmtD(x.last)), h('td', null, fmtD(dayKey(x.due))),
-        h('td', null, h('span', { className: 'fxc-pill ' + (x.days <= 0 ? 'fxc-bad' : 'fxc-warn') }, x.days < 0 ? 'Overdue ' + (-x.days) + ' d' : x.days === 0 ? 'Due today' : 'Due in ' + x.days + ' d'))))), null, 'fx-recheck'),
-    Sec('Latest receivings', null, Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status'],
-      ins.slice(0, 8).map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: i.status })))), 'Nothing received yet.'),
-      h(RR.Link, { to: '/inspections', className: 'fxc-link' }, 'View all')),
-    Sec('Results by day', null, Tbl(['Date', { t: 'Accepted', r: 1 }, { t: 'Rejected', r: 1 }, { t: 'Total', r: 1 }],
-      days.map((x) => h('tr', { key: x.k }, h('td', null, fmtD(x.k)), h('td', { className: 'r' }, x.pass), h('td', { className: 'r' }, x.rej), h('td', { className: 'r' }, x.pass + x.rej))).concat(days.length ? [h('tr', { key: 'tot', className: 'fxc-total' }, h('td', null, 'Total'), h('td', { className: 'r' }, tp), h('td', { className: 'r' }, tr), h('td', { className: 'r' }, tp + tr))] : []), 'No inspection results in this period.'),
-      h('div', { className: 'fxc-seg no-print' }, [7, 14, 30].map((r) => h('button', { key: r, type: 'button', className: range === r ? 'on' : '', onClick: () => setRange(r) }, r + 'd')))),
-    Sec('Parts by lot category', null, Tbl(['Category', { t: 'Parts', r: 1 }, { t: 'Share', r: 1 }],
-      ['new', 'similar', 'recheck'].map((c) => { const n = lines.filter((l) => l.category === c).length; return h('tr', { key: c }, h('td', null, U.CATEGORY_LABEL[c]), h('td', { className: 'r' }, n), h('td', { className: 'r' }, lines.length ? Math.round((n / lines.length) * 100) + '%' : '-')); }), 'No parts entered yet.')));
+    h('div', { className: 'dp-kpis' },
+      kpi('Received', ins.length, '', 'all'), kpi('Pending', st.pending + st.progress, 'k-wait', 'pending'), kpi('Finished inspection', st.finished, 'k-fin', 'finished'),
+      kpi('Complete', st.complete, 'k-pass', 'complete'), kpi('Rejected parts', rej, 'k-rej', 'rejected')),
+    h('div', { className: 'dp-grid' },
+      Panel('Results by day', tp + tr ? tp + ' accepted, ' + tr + ' rejected (' + Math.round((tr / (tp + tr)) * 100) + '% rejected)' : 'No inspection results in this period.',
+        h('div', null, h(DayBars, { days }), h('div', { className: 'dp-legend' }, h('span', null, h('i', { style: { background: COL.pass } }), 'Accepted'), h('span', null, h('i', { style: { background: COL.rej } }), 'Rejected'))), 'dp-8',
+        h('div', { className: 'fxc-seg no-print' }, [7, 14, 30].map((r) => h('button', { key: r, type: 'button', className: range === r ? 'on' : '', onClick: () => setRange(r) }, r + 'd')))),
+      Panel('Receivings by status', null, h('div', { className: 'dp-donutwrap' }, h(Donut, { total: ins.length, parts: [{ k: 'p', n: st.pending, c: COL.mute }, { k: 'i', n: st.progress, c: COL.wait }, { k: 'f', n: st.finished, c: COL.fin }, { k: 'c', n: st.complete, c: COL.pass }] }),
+        h('ul', { className: 'dp-leg' }, [['Pending', st.pending, COL.mute], ['In progress', st.progress, COL.wait], ['Finished inspection', st.finished, COL.fin], ['Complete', st.complete, COL.pass]].map(([l, n, c]) => h('li', { key: l }, h('i', { style: { background: c } }), h('span', null, l), h('b', null, n))))), 'dp-4'),
+      Panel('Inspection due', late ? late + ' overdue. Local suppliers: within 1 day. Overseas: within 3 days.' : 'Local suppliers: within 1 day. Overseas: within 3 days.',
+        dl.length ? h('ul', { className: 'dp-list' }, dl.slice(0, 6).map((x) => h('li', { key: x.ins.id, className: 'click', tabIndex: 0, onClick: () => nav('/inspections/' + x.ins.id), onKeyDown: (e) => { if (e.key === 'Enter') nav('/inspections/' + x.ins.id); } },
+          h('div', null, h('b', null, x.ins.supplier), h('small', null, x.ins.doNumber + ' · ' + REGION_LABEL[x.d.region] + ' · by ' + fmtD(x.d.due))), h('span', { className: 'fxc-pill ' + dueClass(x.d) }, dueText(x.d)))))
+          : h('p', { className: 'dp-empty' }, 'Nothing is waiting for inspection.'), 'dp-7',
+        dl.length > 6 && h(RR.Link, { to: '/inspections?status=pending', className: 'fxc-link' }, 'View all ' + dl.length)),
+      Panel('Waiting for sign-off', null, h('div', { className: 'dp-wait' },
+        h(RR.Link, { to: '/approvals', className: 'dp-wbox' }, h('b', null, wait.v), h('span', null, 'waiting for verification')),
+        h(RR.Link, { to: '/approvals', className: 'dp-wbox' }, h('b', null, wait.a), h('span', null, 'waiting for approval'))), 'dp-5'),
+      Panel('Rejection rate by supplier', 'Parts rejected out of parts inspected.', sup.length ? h('div', null, sup.map((x) => h(HBar, { key: x.s, label: x.s, n: x.r, of: x.n, color: x.r ? COL.rej : COL.pass, note: x.r + ' of ' + x.n + ' (' + Math.round((x.r / x.n) * 100) + '%)' }))) : h('p', { className: 'dp-empty' }, 'No finished inspections yet.'), 'dp-6'),
+      Panel('Parts by lot category', null, h('div', null, ['new', 'similar', 'recheck'].map((c) => { const n = lines.filter((l) => l.category === c).length; return h(HBar, { key: c, label: U.CATEGORY_LABEL[c], n, of: lines.length, color: COL.brand, note: n + (lines.length ? ' (' + Math.round((n / lines.length) * 100) + '%)' : '') }); })), 'dp-6')),
+    Panel('Latest receivings', null, Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status'],
+      ins.slice(0, 8).map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: lotStatus(i) })))), 'Nothing received yet.'), 'dp-12',
+      h(RR.Link, { to: '/inspections', className: 'fxc-link' }, 'View all')));
 };
 
 export const InspectionsTable = function InspectionsTable() {
@@ -615,7 +651,8 @@ export const InspectionsTable = function InspectionsTable() {
   const list = ins.filter((i) => {
     if (filter === 'rejected') { if (!i.lines.some((l) => l.judgment === 'reject')) return false; }
     else if (filter === 'recheck') { if (!i.lines.some((l) => l.category === 'recheck')) return false; }
-    else if (filter !== 'all' && i.status !== filter) return false;
+    else if (filter === 'pending') { if (!['pending', 'progress'].includes(lotStatus(i))) return false; }
+    else if (filter !== 'all' && lotStatus(i) !== filter) return false;
     const s = q.trim().toLowerCase();
     return !s || [i.supplier, i.doNumber, i.model].concat(i.lines.flatMap((l) => [l.lotNumber, l.partName, l.partNumber])).some((v) => (v || '').toLowerCase().includes(s));
   });
@@ -623,10 +660,10 @@ export const InspectionsTable = function InspectionsTable() {
     h(UI.PageTitle, { title: 'Inspections', action: h(RR.Link, { to: '/inspections/new', className: 'fxc-btn fxc-btn-p' }, 'New receiving') }),
     h('div', { className: 'fxc-row' },
       h('input', { className: 'fxc-input fxc-search', value: q, onChange: (e) => setQ(e.target.value), placeholder: 'Search supplier, DO, part or lot number' }),
-      h('div', { className: 'fxc-seg' }, ['all', 'pending', 'complete', 'rejected', 'recheck'].map((f) => h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f)))),
+      h('div', { className: 'fxc-seg' }, ['all', 'pending', 'finished', 'complete', 'rejected', 'recheck'].map((f) => h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f)))),
     h('p', { className: 'fxc-sub' }, list.length, ' of ', ins.length),
     Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status', 'Result'],
-      list.map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: i.status }), (() => { const d = dueInfo(i, catalog); return d ? h('span', { className: 'fxc-pill ' + dueClass(d), style: { marginLeft: 6 } }, dueText(d)) : null; })()), h('td', null, resultText(i)))), 'No match. Clear the search or filter.'));
+      list.map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: lotStatus(i) }), (() => { const d = dueInfo(i, catalog); return d ? h('span', { className: 'fxc-pill ' + dueClass(d), style: { marginLeft: 6 } }, dueText(d)) : null; })()), h('td', null, resultText(i)))), 'No match. Clear the search or filter.'));
 };
 
 export const Scorecard = function Scorecard({ results }) {
@@ -655,7 +692,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: 'home' },
   { to: '/approvals', label: 'Approvals', icon: 'key', approvals: true },
   { id: 'insp', label: 'Incoming inspection', icon: 'clip', kids: [['New receiving', '/inspections/new'], ['All inspections', '/inspections'], ['Pending', '/inspections?status=pending'], ['Rejected', '/inspections?status=rejected'], ['Lot check', '/lot-check']] },
-  { id: 'rep', label: 'Reports', icon: 'bars', kids: [['Rejection reports', '/reports'], ['Recheck due', '/?show=recheck', 'badge']] },
+  { id: 'rep', label: 'Reports', icon: 'bars', kids: [['Rejection reports', '/reports']] },
   { id: 'data', label: 'Master data', icon: 'db', kids: [['Catalog', '/catalog'], ['AQL table', '/aql']] },
 ];
 // number of checksheets waiting for the logged-in person (shown on the Approvals menu item)
@@ -728,6 +765,8 @@ function LotDialog({ lot, onClose }) {
 
 const LETTERS = 'ABCDEFGHJKLMNPQR';
 export const AqlPage = function AqlPage() {
+  const { user: me0 } = useAuth();
+  const ro = me0.role !== 'admin';   // master data: only the admin edits the AQL table, everyone else can view
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const [d, setD] = useState(() => clone(AQL.getTables()));
   const [msg, setMsg] = useState(null);
@@ -735,7 +774,7 @@ export const AqlPage = function AqlPage() {
   const [selMode, setSelMode] = useState('normal');
   const dirty = JSON.stringify(d) !== JSON.stringify(AQL.getTables());
   const set = (fn) => { setD((p) => { const c = clone(p); fn(c); return c; }); setMsg(null); };
-  const In = (value, on, cls) => h('input', { className: 'fxc-input fxt-in ' + (cls || ''), value: value === undefined ? '' : value, onChange: (ev) => on(ev.target.value) });
+  const In = (value, on, cls) => h('input', { disabled: ro, className: 'fxc-input fxt-in ' + (cls || ''), value: value === undefined ? '' : value, onChange: (ev) => on(ev.target.value) });
   const B = d.LOT_UPPER_BOUNDS;
   const check = () => {
     const b = B.map(Number);
@@ -768,8 +807,8 @@ export const AqlPage = function AqlPage() {
     h('td', null, i === 0 ? 1 : Number(B[i - 1]) + 1), h('td', null, i < B.length ? In(B[i], (v) => set((c) => { c.LOT_UPPER_BOUNDS[i] = v; })) : 'and over'),
     h('td', null, In(d.LEVEL_LETTERS.I[i], (v) => set((c) => { c.LEVEL_LETTERS.I[i] = v.toUpperCase().slice(0, 1); }), 'c')),
     h('td', null, In(d.LEVEL_LETTERS.S3[i], (v) => set((c) => { c.LEVEL_LETTERS.S3[i] = v.toUpperCase().slice(0, 1); }), 'c'))));
-  return h('div', { className: 'space-y-6' },
-    h(UI.PageTitle, { title: 'AQL table', sub: 'Single sampling, normal and tightened inspection. Edit the values, then press Save.', action: h('div', { className: 'fxc-actions no-print' }, h('button', { type: 'button', className: 'fxc-btn', onClick: reset }, 'Reset to standard'), h('button', { type: 'button', className: 'fxc-btn', disabled: !dirty, onClick: () => { setD(clone(AQL.getTables())); setMsg(null); } }, 'Discard'), h('button', { type: 'button', className: 'fxc-btn fxc-btn-p', disabled: !dirty, onClick: save }, 'Save changes')) }),
+  return h('div', { className: 'space-y-6' + (ro ? ' aql-ro' : '') },
+    h(UI.PageTitle, { title: 'AQL table', sub: ro ? 'Single sampling, normal and tightened inspection. View only: ask the admin to change it.' : 'Single sampling, normal and tightened inspection. Edit the values, then press Save.', action: h('div', { className: 'fxc-actions no-print' }, h('button', { type: 'button', className: 'fxc-btn', onClick: reset }, 'Reset to standard'), h('button', { type: 'button', className: 'fxc-btn', disabled: !dirty, onClick: () => { setD(clone(AQL.getTables())); setMsg(null); } }, 'Discard'), h('button', { type: 'button', className: 'fxc-btn fxc-btn-p', disabled: !dirty, onClick: save }, 'Save changes')) }),
     h('div', { className: 'fxc-note' }, h('div', { className: 'fxc-grow' }, h('b', null, 'Check before you save. '), 'Changes apply to every checksheet, including finished ones, the next time they are opened. Match these tables to your own standard (ISO 2859-1 / ANSI Z1.4).')),
     msg && h('div', { className: 'fxc-note', role: 'status', style: msg.bad ? { borderColor: 'rgb(201 59 59/.5)' } : { borderColor: 'rgb(45 122 88/.5)' } }, h('div', { className: 'fxc-grow' }, msg.t)),
     Sec('1. Lot size and code letter', 'The code letter for each lot size. Visual uses General Level I, dimensional uses Special Level S-3.', Tbl(['Lot size from', 'Lot size to', 'General Level I', 'Special S-3'], lotRows)),

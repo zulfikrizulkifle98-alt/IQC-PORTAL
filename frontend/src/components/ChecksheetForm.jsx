@@ -9,6 +9,7 @@
  * in data/formats.js, so a new format needs no change here.
  */
 import { Fragment } from 'react';
+import { useAuth } from '../api/authContext';
 import { formatOf } from '../data/formats';
 import { FormPhotos, h } from '../extras';
 import { MAX_PIECES, PIECES_PER_ROW, computeDim, computeVisual, fmtFormDate } from '../lib/checksheet';
@@ -61,6 +62,10 @@ function PartSketch() {
 }
 
 function ChecksheetForm({ info, spec, sheet }) {
+  // before it is submitted, the inspector's own name, inspection date and stamp already show in "Checked by"
+  const { user } = useAuth();
+  const cb = sheet.checkedBy || {};
+  const checkedAuto = cb.name || !user || !['inspector', 'admin'].includes(user.role) ? cb : { name: user.name || user.username, date: sheet.dateInspected || '', sig: user.stamp || '' };
   const fmt = formatOf(spec);
   // revision table: the revisions approved for this part (newest first, 5 rows as on the paper form), else the format's own table
   const revRows = (Array.isArray(spec.revisions) && spec.revisions.length ? spec.revisions.slice(0, 5) : fmt.revisions);
@@ -362,7 +367,7 @@ function ChecksheetForm({ info, spec, sheet }) {
             <div className="remark-label"><i>Remark</i></div>
             <div className="remark-text">{sheet.remark}</div>
           </div>
-          <SignBlock label="Checked by" value={sheet.checkedBy} />
+          <SignBlock label="Checked by" value={checkedAuto} />
           <SignBlock label="Verified By" value={sheet.verifiedBy} />
           <SignBlock label="Approved by" value={sheet.approvedBy} />
         </div>

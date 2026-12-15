@@ -25,6 +25,8 @@ const fmtDate = (s) => (s instanceof Date ? s : new Date(s.length === 10 ? s + '
 export const statusLabel = {
     pending: 'Pending',
     complete: 'Complete',
+    progress: 'In progress',
+    finished: 'Finished inspection',
 };
 export const CATEGORY_LABEL = {
     new: 'New lot',

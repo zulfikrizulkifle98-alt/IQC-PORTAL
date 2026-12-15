@@ -26,8 +26,8 @@ export default function CatalogList({ parts, onSpecs, onRemove }) {
               <td>{FORMATS[p.format || DEFAULT_FORMAT].label}</td><td>{p.uom ?? 'PCS'}</td>
               <td><SetupFlag part={p} /></td>
               <td className="cs-act">
-                <button type="button" onClick={() => onSpecs(p)}>Specs</button>
-                <button type="button" aria-label={`Remove ${p.partNumber}`} onClick={() => onRemove(p)}><Trash2 size={15} /></button>
+                <button type="button" onClick={() => onSpecs(p)}>{!onRemove ? 'View specs' : p.spec ? 'Specs' : 'Set up'}</button>
+                {onRemove && <button type="button" aria-label={`Remove ${p.partNumber}`} onClick={() => onRemove(p)}><Trash2 size={15} /></button>}
               </td>
             </tr>
           ))}

@@ -16,13 +16,16 @@ export const currentNo = (part) => { const r = realHist(part); return r.length ?
 export const nextNo = (part) => currentNo(part) + 1;
 export const signOf = (user) => ({ name: user.name, date: dotDate(), sig: user.stamp || '' });
 
-export function makeDraft(part, spec, content, user) {
-  return { no: nextNo(part), content, preparedBy: signOf(user), spec: { ...spec, revisions: realHist(part) } };
+// history read from the Excel form (spec.revisions of an imported form) is the base when the part has no history of its own yet
+export function makeDraft(part, spec, content, user, imported = []) {
+  const base = imported.length && !realHist(part).length ? imported : realHist(part);
+  const no = base.length ? Math.max(...base.map((x) => parseInt(x.no, 10) || 0)) + 1 : 0;
+  return { no, content, preparedBy: signOf(user), spec: { ...spec, revisions: base } };
 }
 export function approvedPatch(part, user) {
   const d = part.specDraft;
   const rev = { no: d.no, date: dotDate(), content: d.content, preparedBy: d.preparedBy, approvedBy: signOf(user) };
-  return { spec: { ...d.spec, revisions: [rev, ...realHist(part)] }, specDraft: undefined };
+  return { spec: { ...d.spec, revisions: [rev, ...(realHist(part).length ? realHist(part) : (d.spec.revisions || []).filter(real))] }, specDraft: undefined };
 }
 // who may approve: manager or admin; nobody approves his or her own draft, except the admin
 export const canApprove = (user, part) => !!part.specDraft && (user.role === 'admin' || (user.role === 'manager' && part.specDraft.preparedBy?.name !== user.name));

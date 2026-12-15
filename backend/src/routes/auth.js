@@ -33,6 +33,15 @@ export function authRoutes(router, { repo, config, secret }) {
 
   router.add('GET', '/auth/me', ({ user }) => ({ user: publicUser(user) }));
 
+  // a person chooses his or her own stamp (the admin can also set it for anybody in Users)
+  router.add('PUT', '/auth/stamp', ({ user, body }) => {
+    const st = String(body?.stamp || '');
+    if (st && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(st)) throw new HttpError(400, 'The stamp must be a PNG, JPEG or WEBP image.');
+    if (st.length > 600 * 1024) throw new HttpError(413, 'The stamp image is too large (max about 400 KB).');
+    repo.users.update(user.id, { stamp: st });
+    return { stamp: st };
+  });
+
   router.add('POST', '/auth/password', ({ user, body }) => {
     const next = String(body?.newPassword || '');
     if (!verifyPassword(String(body?.oldPassword || ''), user.pass_hash)) throw new HttpError(400, 'The current password is not correct.');

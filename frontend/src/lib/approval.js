@@ -19,6 +19,21 @@ export const lastBy = (line, stage) => [...historyOf(line)].reverse().find((h) =
 // text of the most recent "returned" note, only while the sheet is back in draft
 export const returnedNote = (line) => { const e = lastEntry(line); return stageOf(line) === 'draft' && e && e.stage === 'draft' && e.note ? e : null; };
 
+// Status of a whole receiving as people see it:
+//   pending   = goods received, not inspected yet
+//   progress  = being inspected (finished on the screen but not yet submitted for verification)
+//   finished  = every checksheet is submitted for verification (waiting for verify / approve)
+//   complete  = every checksheet is approved by the manager (or there is no checksheet to sign off)
+export function lotStatus(insp) {
+  if (!insp || insp.status === 'pending') return 'pending';
+  const sheets = (insp.lines || []).filter((l) => l.category !== 'similar' && l.sheet);
+  if (!sheets.length) return 'complete';
+  const ranks = sheets.map((l) => STAGES.indexOf(stageOf(l)));
+  if (ranks.every((r) => r === 3)) return 'complete';
+  if (ranks.every((r) => r >= 1)) return 'finished';
+  return 'progress';
+}
+
 export const canKeyIn = (role, line) => (role === 'inspector' || role === 'admin') && stageOf(line) === 'draft';
 // which action the person can take now: 'submit' | 'verify' | 'approve' | null
 export function nextAction(role, line) {

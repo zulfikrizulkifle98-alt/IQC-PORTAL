@@ -4,6 +4,7 @@
  * Shows supplier, DO number, date received, status and the part chips (with Pass / Reject once complete).
  * Clicking it opens the receiving.
  */
+import { lotStatus } from "../lib/approval";
 import * as jsx_runtime_1 from "react/jsx-runtime";
 import * as react_router_dom_1 from "react-router-dom";
 import * as utils_1 from "../lib/utils";
@@ -21,7 +22,7 @@ function PartChips({ insp }) {
         }) }));
 }
 function InspectionRow({ insp }) {
-    return ((0, jsx_runtime_1.jsxs)(react_router_dom_1.Link, { to: `/inspections/${insp.id}`, className: "flex bg-white border border-line rounded-lg overflow-hidden hover:border-brand", children: [(0, jsx_runtime_1.jsx)("span", { className: (0, utils_1.cn)('w-1.5 shrink-0', insp.status === 'complete' ? 'bg-brand' : 'bg-wait'), "aria-hidden": true }), (0, jsx_runtime_1.jsxs)("div", { className: "flex-1 min-w-0 p-4 space-y-2", children: [(0, jsx_runtime_1.jsxs)("div", { className: "flex items-start justify-between gap-3", children: [(0, jsx_runtime_1.jsxs)("div", { className: "min-w-0", children: [(0, jsx_runtime_1.jsx)("div", { className: "font-semibold text-[17px] truncate", children: insp.supplier }), (0, jsx_runtime_1.jsx)(ui_1.Meta, { items: [`DO ${insp.doNumber}`, `Received ${(0, utils_1.fmtDate)(insp.dateReceived)}`] })] }), (0, jsx_runtime_1.jsx)(ui_1.StatusBadge, { status: insp.status })] }), (0, jsx_runtime_1.jsx)(PartChips, { insp: insp })] })] }));
+    return ((0, jsx_runtime_1.jsxs)(react_router_dom_1.Link, { to: `/inspections/${insp.id}`, className: "flex bg-white border border-line rounded-lg overflow-hidden hover:border-brand", children: [(0, jsx_runtime_1.jsx)("span", { className: (0, utils_1.cn)('w-1.5 shrink-0', insp.status === 'complete' ? 'bg-brand' : 'bg-wait'), "aria-hidden": true }), (0, jsx_runtime_1.jsxs)("div", { className: "flex-1 min-w-0 p-4 space-y-2", children: [(0, jsx_runtime_1.jsxs)("div", { className: "flex items-start justify-between gap-3", children: [(0, jsx_runtime_1.jsxs)("div", { className: "min-w-0", children: [(0, jsx_runtime_1.jsx)("div", { className: "font-semibold text-[17px] truncate", children: insp.supplier }), (0, jsx_runtime_1.jsx)(ui_1.Meta, { items: [`DO ${insp.doNumber}`, `Received ${(0, utils_1.fmtDate)(insp.dateReceived)}`] })] }), (0, jsx_runtime_1.jsx)(ui_1.StatusBadge, { status: lotStatus(insp) })] }), (0, jsx_runtime_1.jsx)(PartChips, { insp: insp })] })] }));
 }
 
 export { InspectionRow as default };

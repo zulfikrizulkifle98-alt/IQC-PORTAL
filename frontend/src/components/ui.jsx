@@ -21,7 +21,7 @@ function Meta({ items }) {
     return ((0, jsx_runtime_1.jsx)("div", { className: "flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-mute", children: items.filter(Boolean).map((t) => (0, jsx_runtime_1.jsx)("span", { children: t }, typeof t === "string" ? t : "node")) }));
 }
 function StatusBadge({ status }) {
-    const tone = status === 'pending' ? 'bg-wait-soft text-wait' : 'bg-brand-soft text-brand';
+    const tone = status === 'pending' || status === 'progress' ? 'bg-wait-soft text-wait' : status === 'finished' ? 'st-finished' : 'bg-brand-soft text-brand';
     return ((0, jsx_runtime_1.jsxs)("span", { className: (0, utils_1.cn)('inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold shrink-0', tone), children: [(0, jsx_runtime_1.jsx)("span", { className: "w-1.5 h-1.5 rounded-full bg-current", "aria-hidden": true }), utils_1.statusLabel[status]] }));
 }
 function CategoryTag({ cat }) {
