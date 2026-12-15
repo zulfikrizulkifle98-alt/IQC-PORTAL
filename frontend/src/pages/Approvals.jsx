@@ -25,13 +25,14 @@ export default function Approvals() {
     ['mine', 'Needs my action', mine],
     ['submitted', 'Waiting for verification', (r) => r.stage === 'submitted'],
     ['verified', 'Waiting for approval', (r) => r.stage === 'verified'],
+    ['alert', 'NG / On hold', (r) => !!r.alert && r.stage !== 'approved'],
     ['returned', 'Returned', (r) => r.returned],
     ['approved', 'Approved', (r) => r.stage === 'approved'],
     ['all', 'All', () => true],
   ];
   const [f, setF] = useState('mine');
   const test = FILTERS.find((x) => x[0] === f)[2];
-  const list = rows.filter(test).sort((a, b) => String(lastEntry(b.line)?.at || b.insp.dateReceived).localeCompare(String(lastEntry(a.line)?.at || a.insp.dateReceived)));
+  const list = rows.filter(test).sort((a, b) => (b.alert && b.stage !== 'approved' ? 1 : 0) - (a.alert && a.stage !== 'approved' ? 1 : 0) || String(lastEntry(b.line)?.at || b.insp.dateReceived).localeCompare(String(lastEntry(a.line)?.at || a.insp.dateReceived)));
 
   return (
     <div className="space-y-4">
@@ -54,6 +55,7 @@ export default function Approvals() {
                 <span>Lot {r.line.lotNumber || '-'} · DO {r.insp.doNumber} · {r.insp.supplier}</span>
               </div>
               <div className="apl-side">
+                {r.alert && <span className={'apl-alert a-' + r.alert.kind}>{r.alert.label}</span>}
                 <span className={'apl-badge s-' + r.stage}>{STAGE_LABEL[r.stage]}</span>
                 <small>{r.returned ? 'Returned' : e ? `${e.name || e.by} · ${fmtDate(String(e.at).slice(0, 10))}` : fmtDate(r.insp.dateReceived)}</small>
               </div>

@@ -42,6 +42,8 @@ function setStatus(patch) { status = { ...status, ...patch }; window.dispatchEve
 export const getSyncStatus = () => status;
 export const subscribeSync = (cb) => { window.addEventListener('iqc-sync', cb); return () => window.removeEventListener('iqc-sync', cb); };
 
+export const isApplyingRemote = () => remote;
+
 // run a store update that came FROM the server, so the push watcher does not send it back
 function applyRemote(fn) {
   remote = true;

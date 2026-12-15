@@ -43,6 +43,8 @@ export function buildCrumbs(pathname, search, names = {}) {
   if (pathname === '/reports') return [HOME, { label: 'Reports', group: true }, { label: 'Rejection reports' }];
   if (pathname === '/catalog') return [HOME, { label: 'Master data', group: true }, { label: 'Catalog' }];
   if (pathname === '/aql') return [HOME, { label: 'Master data', group: true }, { label: 'AQL table' }];
+  if (pathname === '/archive') return [HOME, { label: 'Records' }];
+  if (pathname.startsWith('/print/')) return [HOME, { label: 'Records', to: '/archive' }, { label: 'Print checksheets' }];
   if (pathname === '/settings') return [HOME, { label: 'Settings' }];
   if (pathname === '/users') return [HOME, { label: 'Settings', to: '/settings' }, { label: 'Users' }];
   return [HOME, { label: 'Page not found' }];

@@ -53,7 +53,7 @@ export const useStore = (0, zustand_1.create)()((0, middleware_1.persist)((set) 
                 : { ...l, judgment: (0, checksheet_1.lineSheet)(l).overall === 'NG' ? 'reject' : 'pass' }),
         })),
     })),
-    addSupplier: (supplier) => set((s) => ({ catalog: [...s.catalog, { supplier, models: [] }] })),
+    addSupplier: (supplier, region) => set((s) => ({ catalog: [...s.catalog, { supplier, region: region === 'overseas' ? 'overseas' : 'local', models: [] }] })),
     addModel: (supplier, model) => set((s) => ({
         catalog: s.catalog.map((x) => x.supplier === supplier ? { ...x, models: [...x.models, { model, parts: [] }] } : x),
     })),

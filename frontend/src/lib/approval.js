@@ -1,3 +1,4 @@
+import { lineSheet } from './checksheet';
 /**
  * approval.js - THE SIGN-OFF STEPS (inspector -> executive -> manager) AS THE SCREENS SEE THEM
  *
@@ -53,9 +54,25 @@ export function sheetRows(inspections) {
   const out = [];
   (inspections || []).forEach((i) => (i.lines || []).forEach((l, idx) => {
     if (l.category === 'similar' || !l.sheet) return;
-    out.push({ insp: i, line: l, idx, stage: stageOf(l), returned: !!returnedNote(l), key: i.id + '|' + idx });
+    out.push({ insp: i, line: l, idx, stage: stageOf(l), returned: !!returnedNote(l), alert: alertOf(l), key: i.id + '|' + idx });
   }));
   return out;
 }
 export const waitingFor = (role, row) => (row.stage === 'submitted' && atLeast(role, 'executive')) || (row.stage === 'verified' && atLeast(role, 'manager'));
 export const countWaiting = (inspections, role) => sheetRows(inspections).filter((r) => waitingFor(role, r) || (r.returned && (role === 'inspector' || role === 'admin'))).length;
+
+// ---- NG / On hold / Rejected: what the upper level must notice ----
+// 'reject' and 'hold' are the disposition the inspector picked on the checksheet; 'ng' = the checksheet result is NG but no disposition is chosen yet.
+export const ALERT_LABEL = { reject: 'Rejected', hold: 'On hold', ng: 'NG' };
+export function alertOf(line) {
+  if (!line || line.category === 'similar' || !line.sheet) return null;
+  const st = line.sheet.status;
+  if (st === 'REJECT') return { kind: 'reject', label: ALERT_LABEL.reject };
+  if (st === 'HOLD') return { kind: 'hold', label: ALERT_LABEL.hold };
+  try { if (lineSheet(line).overall === 'NG') return { kind: 'ng', label: ALERT_LABEL.ng }; } catch (e) { /* ignore */ }
+  return null;
+}
+// not yet closed: anything unsigned, and approved lots that are still On hold
+export const attentionRows = (inspections) => sheetRows(inspections).filter((r) => r.alert && (r.stage !== 'approved' || r.alert.kind === 'hold'));
+// waiting for THIS role's signature and flagged
+export const countAlerts = (inspections, role) => sheetRows(inspections).filter((r) => r.alert && waitingFor(role, r)).length;

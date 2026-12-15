@@ -15,6 +15,7 @@ import * as ui_1 from "../components/ui";
 import * as checksheet_1 from "../lib/checksheet";
 import * as utils_1 from "../lib/utils";
 import ReceivingActions from "../components/ReceivingActions";
+import PrintPackButton from "../components/PrintPackButton";
 import SupplierReport from "../components/SupplierReport";
 import SamplingPlan from "../components/SamplingPlan";
 import ReceiptCheck from "../components/ReceiptCheck";
@@ -37,7 +38,7 @@ function InspectionResult({ insp }) {
         const checked = cs.overall === 'OK' || (cs.overall === 'NG' && cs.sheet.status !== '');
         return Number(l.qty) > 0 && (0, utils_1.aqlLotSize)(l).value > 0 && l.coa !== '' && checked;
     });
-    return ((0, jsx_runtime_1.jsxs)("div", { className: "max-w-2xl space-y-4", children: [(0, jsx_runtime_1.jsx)(ui_1.PageTitle, { title: "Enter results", sub: "Step 2 of 2: quantities, then inspect each lot on its checksheet", action: (0, jsx_runtime_1.jsx)(ui_1.StatusBadge, { status: lotStatus(insp) }) }), X_1.h(X_1.InspectionDate, { insp }), (0, jsx_runtime_1.jsxs)("div", { className: (0, utils_1.cn)(styles_1.panel, 'p-4'), children: [(0, jsx_runtime_1.jsx)("div", { className: "font-semibold text-[17px]", children: insp.supplier }), (0, jsx_runtime_1.jsx)(ui_1.Meta, { items: [`DO ${insp.doNumber}`, insp.model, `Received ${(0, utils_1.fmtDate)(insp.dateReceived)}`] })] }), (0, jsx_runtime_1.jsx)(ReceiptCheck, { insp }), (0, jsx_runtime_1.jsx)(ReceivingActions, { insp }), (0, jsx_runtime_1.jsx)(CollapseToolbar, { keys: insp.lines.map((l) => l.partNumber), c: col }), insp.lines.map((l, index) => {
+    return ((0, jsx_runtime_1.jsxs)("div", { className: "max-w-2xl space-y-4", children: [(0, jsx_runtime_1.jsx)(ui_1.PageTitle, { title: "Enter results", sub: "Step 2 of 2: quantities, then inspect each lot on its checksheet", action: (0, jsx_runtime_1.jsx)(ui_1.StatusBadge, { status: lotStatus(insp) }) }), X_1.h(X_1.InspectionDate, { insp }), (0, jsx_runtime_1.jsxs)("div", { className: (0, utils_1.cn)(styles_1.panel, 'p-4'), children: [(0, jsx_runtime_1.jsx)("div", { className: "font-semibold text-[17px]", children: insp.supplier }), (0, jsx_runtime_1.jsx)(ui_1.Meta, { items: [`DO ${insp.doNumber}`, insp.model, `Received ${(0, utils_1.fmtDate)(insp.dateReceived)}`] })] }), (0, jsx_runtime_1.jsx)(ReceiptCheck, { insp }), (0, jsx_runtime_1.jsx)(PrintPackButton, { insp }), (0, jsx_runtime_1.jsx)(ReceivingActions, { insp }), (0, jsx_runtime_1.jsx)(CollapseToolbar, { keys: insp.lines.map((l) => l.partNumber), c: col }), insp.lines.map((l, index) => {
                 const similar = l.category === 'similar';
                 const part = catalogParts.find((p) => p.partNumber === l.partNumber);
                 const lot = (0, utils_1.aqlLotSize)(l);

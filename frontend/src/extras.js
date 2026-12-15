@@ -33,11 +33,14 @@ import * as UI from "./components/ui";
 import * as AQL from "./data/aql";
 import { useStore } from "./store/useStore";
 import { useAuth } from "./api/authContext";
+import ArrivalAlerts from "./components/ArrivalAlerts";
+import "./lib/printFit";
+import { approvedLines } from "./pages/PrintPack";
 import { getSyncStatus, subscribeSync } from "./api/sync";
 import { lotStatus } from "./lib/approval";
 import { dueInfo, dueList, dueText, dueClass, REGION_LABEL } from "./lib/due";
 import Breadcrumbs from "./components/Breadcrumbs";
-import { countWaiting } from "./lib/approval";
+import { countWaiting, countAlerts, attentionRows } from "./lib/approval";
 
 /* IQC Portal extras: dashboard widgets, recheck alerts, undo, shortcuts, theme, reports export, photos, signatures. */
 
@@ -80,6 +83,7 @@ const ICON = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   xls: 'M14 3H6v18h12V7zM14 3v4h4M9 12l5 5M14 12l-5 5',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z',
 };
 const Icon = (p) => h('svg', { width: p.size || 18, height: p.size || 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: ICON[p.n] }));
@@ -355,6 +359,7 @@ export const GlobalExtras = function GlobalExtras() {
   }, [loc.pathname]);
 
   return h(React.Fragment, null,
+    h(ArrivalAlerts, {}),
     toast && h('div', { className: 'fxc-toast no-print', role: 'status', key: toast.id }, h('span', null, toast.msg), h('button', { type: 'button', onClick: undo }, 'Undo'), h('button', { type: 'button', 'aria-label': 'Dismiss', className: 'fxc-x', onClick: () => setToast(null) }, h(Icon, { n: 'x', size: 15 }))),
     lotQ !== null && h(LotDialog, { lot: lotQ, onClose: () => setLotQ(null) }),
     help && h('div', { className: 'fxc-modal no-print', onClick: () => setHelp(false) },
@@ -591,6 +596,7 @@ const HBar = ({ label, n, of, color, note }) => h('div', { className: 'dp-hb' },
 const Panel = (title, sub, body, cls, action) => h('section', { className: 'dp-panel ' + (cls || '') },
   h('div', { className: 'dp-ph' }, h('div', null, h('h2', null, title), sub && h('p', null, sub)), action), body);
 
+const STAGE_TXT = { draft: 'being keyed in', submitted: 'waiting for verification', verified: 'waiting for approval', approved: 'approved' };
 export const DashboardTable = function DashboardTable() {
   const ins = useStore((s) => s.inspections);
   const catalog = useStore((s) => s.catalog);
@@ -601,6 +607,7 @@ export const DashboardTable = function DashboardTable() {
   const rej = done.reduce((n, i) => n + i.lines.filter((l) => l.judgment === 'reject').length, 0);
   const st = useMemo(() => { const c = { pending: 0, progress: 0, finished: 0, complete: 0 }; ins.forEach((i) => { c[lotStatus(i)]++; }); return c; }, [ins]);
   const dl = useMemo(() => dueList(ins, catalog), [ins, catalog]);
+  const att = useMemo(() => attentionRows(ins), [ins]);
   const late = dl.filter((x) => x.d.left < 0).length;
   const wait = useMemo(() => { const w = { v: 0, a: 0 }; lines.forEach((l) => { if (l.category === 'similar' || !l.sheet) return; const g = l.flow && l.flow.stage; if (g === 'submitted') w.v++; else if (g === 'verified') w.a++; }); return w; }, [lines]);
   const days = useMemo(() => {
@@ -619,6 +626,11 @@ export const DashboardTable = function DashboardTable() {
     h('div', { className: 'dp-kpis' },
       kpi('Received', ins.length, '', 'all'), kpi('Pending', st.pending + st.progress, 'k-wait', 'pending'), kpi('Finished inspection', st.finished, 'k-fin', 'finished'),
       kpi('Complete', st.complete, 'k-pass', 'complete'), kpi('Rejected parts', rej, 'k-rej', 'rejected')),
+    att.length > 0 && Panel('Needs attention', att.length + ' checksheet' + (att.length === 1 ? '' : 's') + ' with an NG, On hold or Rejected result that is not closed yet.',
+      h('ul', { className: 'dp-list dp-att' }, att.slice(0, 8).map((r) => { const sh = r.line.sheet || {}; const bits = [r.insp.supplier, 'DO ' + r.insp.doNumber, 'lot ' + (r.line.lotNumber || '-'), STAGE_TXT[r.stage]]; if (sh.holdQty) bits.push('hold ' + sh.holdQty); if (sh.rejectQty) bits.push('reject ' + sh.rejectQty); if (sh.scarNo) bits.push('SCAR ' + sh.scarNo);
+        return h('li', { key: r.key, className: 'click', tabIndex: 0, onClick: () => nav('/inspections/' + r.insp.id + '/sheet/' + r.idx), onKeyDown: (e) => { if (e.key === 'Enter') nav('/inspections/' + r.insp.id + '/sheet/' + r.idx); } },
+          h('div', null, h('b', null, r.line.partNumber + ' ' + r.line.partName), h('small', null, bits.join(' · '))), h('span', { className: 'apl-alert a-' + r.alert.kind }, r.alert.label)); })),
+      'dp-att-panel', att.length > 8 && h(RR.Link, { to: '/approvals', className: 'fxc-link' }, 'View all ' + att.length)),
     h('div', { className: 'dp-grid' },
       Panel('Results by day', tp + tr ? tp + ' accepted, ' + tr + ' rejected (' + Math.round((tr / (tp + tr)) * 100) + '% rejected)' : 'No inspection results in this period.',
         h('div', null, h(DayBars, { days }), h('div', { className: 'dp-legend' }, h('span', null, h('i', { style: { background: COL.pass } }), 'Accepted'), h('span', null, h('i', { style: { background: COL.rej } }), 'Rejected'))), 'dp-8',
@@ -640,6 +652,12 @@ export const DashboardTable = function DashboardTable() {
       h(RR.Link, { to: '/inspections', className: 'fxc-link' }, 'View all')));
 };
 
+const packBtn = (list) => {
+  const ids = list.filter((i) => approvedLines(i).length);
+  const n = ids.reduce((a, i) => a + approvedLines(i).length, 0);
+  if (!n) return null;
+  return h('div', { className: 'no-print' }, h(RR.Link, { to: '/print/' + ids.map((i) => encodeURIComponent(i.id)).join(','), className: 'fxc-btn' }, h(Icon, { n: 'print', size: 16 }), ' Print all approved checksheets (' + n + ' from ' + ids.length + ' receiving' + (ids.length === 1 ? '' : 's') + ')'));
+};
 export const InspectionsTable = function InspectionsTable() {
   const ins = useStore((s) => s.inspections);
   const catalog = useStore((s) => s.catalog);
@@ -662,6 +680,7 @@ export const InspectionsTable = function InspectionsTable() {
       h('input', { className: 'fxc-input fxc-search', value: q, onChange: (e) => setQ(e.target.value), placeholder: 'Search supplier, DO, part or lot number' }),
       h('div', { className: 'fxc-seg' }, ['all', 'pending', 'finished', 'complete', 'rejected', 'recheck'].map((f) => h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f)))),
     h('p', { className: 'fxc-sub' }, list.length, ' of ', ins.length),
+    packBtn(list),
     Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status', 'Result'],
       list.map((i) => h('tr', { key: i.id, ...rowGo(nav, i.id) }, h('td', null, fmtD(i.dateReceived)), h('td', null, i.inspectedAt ? fmtD(i.inspectedAt) : '-'), h('td', null, i.supplier), h('td', null, i.doNumber), h('td', null, i.model), h('td', { className: 'fxc-wrap' }, partsText(i)), h('td', null, h(UI.StatusBadge, { status: lotStatus(i) }), (() => { const d = dueInfo(i, catalog); return d ? h('span', { className: 'fxc-pill ' + dueClass(d), style: { marginLeft: 6 } }, dueText(d)) : null; })()), h('td', null, resultText(i)))), 'No match. Clear the search or filter.'));
 };
@@ -692,6 +711,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: 'home' },
   { to: '/approvals', label: 'Approvals', icon: 'key', approvals: true },
   { id: 'insp', label: 'Incoming inspection', icon: 'clip', kids: [['New receiving', '/inspections/new'], ['All inspections', '/inspections'], ['Pending', '/inspections?status=pending'], ['Rejected', '/inspections?status=rejected'], ['Lot check', '/lot-check']] },
+  { to: '/archive', label: 'Records (approved)', icon: 'folder' },
   { id: 'rep', label: 'Reports', icon: 'bars', kids: [['Rejection reports', '/reports']] },
   { id: 'data', label: 'Master data', icon: 'db', kids: [['Catalog', '/catalog'], ['AQL table', '/aql']] },
 ];
@@ -701,16 +721,22 @@ function useApprovalCount() {
   const ins = useStore((s) => s.inspections);
   return useMemo(() => (user ? countWaiting(ins, user.role) : 0), [ins, user]);
 }
+function useAlertCount() {
+  const { user } = useAuth();
+  const ins = useStore((s) => s.inspections);
+  return useMemo(() => (user ? countAlerts(ins, user.role) : 0), [ins, user]);
+}
 function NavTree({ onGo }) {
   const loc = RR.useLocation();
   const apBadge = useApprovalCount();
+  const alBadge = useAlertCount();
   const badge = useRecheckCount();
   const [open, setOpen] = useState(() => { try { return JSON.parse(LS.get('iqc-nav') || 'null') || { insp: true, rep: true, data: true }; } catch (e) { return { insp: true, rep: true, data: true }; } });
   const act = (to) => { const p = to.split('?'); return loc.pathname === p[0] && (p[1] ? loc.search === '?' + p[1] : !loc.search); };
   useEffect(() => { NAV.forEach((g) => { if (g.kids && g.kids.some((k) => act(k[1]))) setOpen((o) => (o[g.id] ? o : { ...o, [g.id]: true })); }); }, [loc.pathname, loc.search]);
   useEffect(() => { LS.set('iqc-nav', JSON.stringify(open)); }, [open]);
   return h('nav', { className: 'fxn' }, NAV.map((g) => {
-    if (!g.kids) return h(RR.Link, { key: g.to, to: g.to, className: 'fxn-item' + (act(g.to) ? ' on' : ''), onClick: onGo }, h(Icon, { n: g.icon, size: 18 }), h('span', null, g.label), g.approvals && apBadge > 0 && h('span', { className: 'fx-badge' }, apBadge));
+    if (!g.kids) return h(RR.Link, { key: g.to, to: g.to, className: 'fxn-item' + (act(g.to) ? ' on' : ''), onClick: onGo }, h(Icon, { n: g.icon, size: 18 }), h('span', null, g.label), g.approvals && apBadge > 0 && h('span', { className: 'fx-badge' + (alBadge > 0 ? ' fx-badge-alert' : ''), title: alBadge > 0 ? alBadge + ' of them with an NG / On hold / Rejected result' : undefined }, (alBadge > 0 ? '\u26A0 ' : '') + apBadge));
     const has = g.kids.some((k) => act(k[1]));
     return h('div', { key: g.id, className: 'fxn-group' + (open[g.id] ? ' open' : '') + (has ? ' has' : '') },
       h('button', { type: 'button', className: 'fxn-head', 'aria-expanded': !!open[g.id], onClick: () => setOpen((o) => ({ ...o, [g.id]: !o[g.id] })) }, h(Icon, { n: g.icon, size: 18 }), h('span', null, g.label), h(Icon, { n: 'chev', size: 16 })),
