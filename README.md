@@ -47,6 +47,77 @@ Open `http://<server>:3001`. Use pm2 or a systemd service to keep it running, an
 (nginx or Caddy) before using it over the network, because passwords travel in the requests.
 Back up the file `backend/data/iqc.sqlite` regularly (copy it while the server is stopped, or use Settings > Export backup).
 
+## Run it with Docker (AI PC, folder `/srv/apps/iqc`)
+
+One container serves the website and the API. The database and uploaded report files stay on the host in
+`/srv/apps/iqc/data`, so rebuilding or deleting the container never loses data.
+
+| File (in `/srv/apps/iqc`) | What it is for |
+|---|---|
+| `Dockerfile` | Builds the frontend, then runs the backend (includes pdftotext + tesseract for reading supplier reports) |
+| `docker-compose.yml` | Port, restart policy, `./data` folder |
+| `.env` | `IQC_PORT`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, optional `OLLAMA_URL` (template: `.env.docker.example`) |
+| `data/` | `iqc.sqlite` and `report-files/`. **Back this up** |
+
+First start:
+```bash
+cd /srv/apps/iqc
+cp .env.docker.example .env && nano .env       # set IQC_PORT and ADMIN_PASSWORD
+mkdir -p data && sudo chown -R 1000:1000 data  # the container runs as user 1000
+docker compose up -d --build
+docker compose logs -f                         # wait for "IQC Portal API ready", then Ctrl+C
+```
+Open `http://<AI-PC-IP>:<IQC_PORT>`.
+
+## Pull the latest update (Docker)
+
+Run this on the AI PC whenever new code has been pushed to GitHub:
+
+```bash
+cd /srv/apps/iqc
+
+# 1) back up the data first (takes a second)
+mkdir -p ~/iqc-backups && tar czf ~/iqc-backups/iqc-data-$(date +%F-%H%M).tgz data
+
+# 2) get the new code
+git pull
+
+# 3) rebuild the image and restart the container with it
+docker compose up -d --build
+
+# 4) check it started
+docker compose logs --tail=30        # should end with "IQC Portal API ready"
+docker ps --filter name=iqc-portal   # STATUS should say "Up"
+
+# 5) optional: remove old images to free disk space
+docker image prune -f
+```
+Then refresh the portal in the browser with **Ctrl+F5** so it loads the new screens instead of the cached ones.
+The database is upgraded automatically the first time the new version starts.
+
+**If `git pull` refuses** with "your local changes would be overwritten" or "untracked working tree files would be overwritten":
+```bash
+git status              # see which files
+git stash               # keep your local edits aside, then run git pull again
+```
+`.env` and `data/` are ignored by git, so they are never touched by a pull.
+
+**If the new version is broken**, go back to the previous one:
+```bash
+git log --oneline -5                  # find the previous commit id
+git checkout <commit-id>
+docker compose up -d --build
+# when it is fixed upstream:  git checkout main && git pull && docker compose up -d --build
+```
+If the data itself has to be restored: `docker compose down`, move `data` aside, `tar xzf ~/iqc-backups/<file>.tgz`, `docker compose up -d`.
+
+Other useful commands:
+```bash
+docker compose restart        # restart without rebuilding
+docker compose down           # stop (data is kept)
+docker compose logs -f        # live log
+```
+
 ## Moving your old data (from the single-browser version)
 The first time someone logs in on a browser that still holds old portal data, anything the server does not have yet
 is uploaded automatically once. You can also use Settings > Import backup with an old backup file.
