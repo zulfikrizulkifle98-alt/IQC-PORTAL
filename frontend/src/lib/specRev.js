@@ -14,7 +14,8 @@ export const histOf = (part) => part?.spec?.revisions ?? (FORMATS[part?.format |
 export const realHist = (part) => histOf(part).filter(real);
 export const currentNo = (part) => { const r = realHist(part); return r.length ? Math.max(...r.map((x) => parseInt(x.no, 10) || 0)) : -1; };
 export const nextNo = (part) => currentNo(part) + 1;
-export const signOf = (user) => ({ name: user.name, date: dotDate(), sig: user.stamp || '' });
+// revision history: the NAME only, no stamp picture (stamps are for the checksheet sign-off)
+export const signOf = (user) => ({ name: user.name, date: dotDate(), sig: '' });
 
 // history read from the Excel form (spec.revisions of an imported form) is the base when the part has no history of its own yet
 export function makeDraft(part, spec, content, user, imported = []) {

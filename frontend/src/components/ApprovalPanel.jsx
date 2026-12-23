@@ -11,11 +11,12 @@
  * Names come from the login account, they are not typed. Styles: styles/widgets.css (apv-*).
  */
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Check, CornerUpLeft, Send } from 'lucide-react';
 import { useAuth } from '../api/authContext';
 import { useStore } from '../store/useStore';
 import StampPicker from './StampPicker';
-import { fmtDate } from '../lib/utils';
+import { fmtDate, aqlLotSize } from '../lib/utils';
 import { today } from '../lib/utils';
 import { STAGE_LABEL, canReturn, historyOf, lastBy, nextAction, returnedNote, stageOf } from '../lib/approval';
 import { btnGhost, btnPrimary, inputCls } from './styles';
@@ -34,6 +35,8 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
   const [returning, setReturning] = useState(false);
   const [msg, setMsg] = useState('');
   const [confirming, setConfirming] = useState(false);
+  const nav = useNavigate();
+  const [done, setDone] = useState(null);   // pop-up shown after verify / approve
   const me = user.name || user.username;
   const back = returnedNote(line);
 
@@ -53,14 +56,26 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
     const own = action === 'verify' ? lastBy(line, 'submitted') : lastBy(line, 'verified');
     if (user.role !== 'admin' && own && own.by === user.username) return setMsg(action === 'verify' ? 'You submitted this checksheet, so another person must verify it.' : 'You verified this checksheet, so another person must approve it.');
     if (!user.stamp) return setMsg('Choose your stamp first (button under your name), then ' + (action === 'verify' ? 'verify.' : 'approve.'));
-    if (action === 'verify') return stamp('verified', { verifiedBy: { name: me, date: today(), sig: user.stamp } });
-    return stamp('approved', { approvedBy: { name: me, date: today(), sig: user.stamp } });
+    if (action === 'verify') {
+      stamp('verified', { verifiedBy: { name: me, date: today(), sig: user.stamp } });
+      return setDone({ title: 'This receiving is verified', text: `${line.partNumber} lot ${line.lotNumber} is verified. It now needs approval from the manager.` });
+    }
+    stamp('approved', { approvedBy: { name: me, date: today(), sig: user.stamp } });
+    return setDone({ title: 'This receiving is approved', text: `${line.partNumber} lot ${line.lotNumber} is approved. The inspection is complete.` });
   };
 
   const doSubmit = () => {
     setConfirming(false);
     // name = full name of the account, date = inspection date of this checksheet, signature = the user's stamp
     stamp('submitted', { checkedBy: { name: me, date: sheet.dateInspected || today(), sig: user.stamp } });
+    // go on to the next part, or to the results page (where "Finish inspection" is) when no part is left
+    // several parts in one receiving: go on to the next part that still needs its checksheet
+    const lines = insp.lines || [];
+    const me0 = lines.findIndex((l) => l.partNumber === line.partNumber);
+    const order = [...lines.keys()].filter((k) => k !== me0).sort((a, b) => ((a - me0 + lines.length) % lines.length) - ((b - me0 + lines.length) % lines.length));
+    const next = order.find((k) => { const l = lines[k]; return l.category !== 'similar' && l.sheet && stageOf(l) === 'draft' && Number(l.qty) > 0 && aqlLotSize(l).value >= 1; });
+    if (next !== undefined) nav(`/inspections/${insp.id}/sheet/${next}`, { state: { prevSubmitted: line.partNumber } });
+    else nav(`/inspections/${insp.id}`, { state: { justSubmitted: line.partNumber } });
   };
 
   const sendBack = () => {
@@ -102,6 +117,18 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
         </div>
       )}
 
+      {done && (
+        <div className="confirm-back" role="dialog" aria-modal="true" aria-label={done.title}>
+          <div className="confirm-box">
+            <h3>{done.title}</h3>
+            <p>{done.text}</p>
+            <div className="confirm-btns">
+              <button type="button" className={btnPrimary} onClick={() => setDone(null)}>OK</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirming && (
         <div className="confirm-back" role="dialog" aria-modal="true" aria-label="Submit for verification">
           <div className="confirm-box">
@@ -119,7 +146,8 @@ export default function ApprovalPanel({ insp, line, sheet, ready }) {
 
       {(action || canReturn(user.role, line)) && (
         <div className="apv-actions">
-          {action && <button type="button" className={btnPrimary} onClick={go}>{action === 'submit' ? <Send size={16} /> : <Check size={16} />} {label}</button>}
+          {action === 'submit' && !ready && <p className="apv-note" style={{ width: '100%' }}>The Submit button unlocks when every piece and measurement is keyed in.</p>}
+          {action && <button type="button" className={btnPrimary} onClick={go} disabled={action === 'submit' && !ready} style={action === 'submit' && !ready ? { opacity: .5, cursor: 'not-allowed' } : undefined}>{action === 'submit' ? <Send size={16} /> : <Check size={16} />} {label}</button>}
           {canReturn(user.role, line) && !returning && <button type="button" className={btnGhost} onClick={() => setReturning(true)}><CornerUpLeft size={16} /> {stage === 'approved' ? 'Reopen' : 'Return to inspector'}</button>}
         </div>
       )}

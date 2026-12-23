@@ -34,13 +34,14 @@ import * as AQL from "./data/aql";
 import { useStore } from "./store/useStore";
 import { useAuth } from "./api/authContext";
 import ArrivalAlerts from "./components/ArrivalAlerts";
+import CommandPalette from "./components/CommandPalette";
 import "./lib/printFit";
 import { approvedLines } from "./pages/PrintPack";
 import { getSyncStatus, subscribeSync } from "./api/sync";
 import { lotStatus } from "./lib/approval";
 import { dueInfo, dueList, dueText, dueClass, REGION_LABEL } from "./lib/due";
 import Breadcrumbs from "./components/Breadcrumbs";
-import { countWaiting, countAlerts, attentionRows } from "./lib/approval";
+import { countWaiting, countAlerts, attentionRows, sheetRows } from "./lib/approval";
 
 /* IQC Portal extras: dashboard widgets, recheck alerts, undo, shortcuts, theme, reports export, photos, signatures. */
 
@@ -85,6 +86,7 @@ const ICON = {
   xls: 'M14 3H6v18h12V7zM14 3v4h4M9 12l5 5M14 12l-5 5',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3',
 };
 const Icon = (p) => h('svg', { width: p.size || 18, height: p.size || 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d: ICON[p.n] }));
 
@@ -360,6 +362,7 @@ export const GlobalExtras = function GlobalExtras() {
 
   return h(React.Fragment, null,
     h(ArrivalAlerts, {}),
+    h(CommandPalette, {}),
     toast && h('div', { className: 'fxc-toast no-print', role: 'status', key: toast.id }, h('span', null, toast.msg), h('button', { type: 'button', onClick: undo }, 'Undo'), h('button', { type: 'button', 'aria-label': 'Dismiss', className: 'fxc-x', onClick: () => setToast(null) }, h(Icon, { n: 'x', size: 15 }))),
     lotQ !== null && h(LotDialog, { lot: lotQ, onClose: () => setLotQ(null) }),
     help && h('div', { className: 'fxc-modal no-print', onClick: () => setHelp(false) },
@@ -597,6 +600,35 @@ const Panel = (title, sub, body, cls, action) => h('section', { className: 'dp-p
   h('div', { className: 'dp-ph' }, h('div', null, h('h2', null, title), sub && h('p', null, sub)), action), body);
 
 const STAGE_TXT = { draft: 'being keyed in', submitted: 'waiting for verification', verified: 'waiting for approval', approved: 'approved' };
+// role-aware "what should I do now" strip at the top of the dashboard
+const MyWork = function MyWork() {
+  const { user } = useAuth();
+  const ins = useStore((st) => st.inspections);
+  const rows = useMemo(() => sheetRows(ins), [ins]);
+  const hour = new Date().getHours();
+  const hi = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const nm = ((user.name || user.username || '').split(' ')[0]) || '';
+  const keyIn = rows.filter((r) => r.stage === 'draft' && (r.insp.status !== 'pending'));
+  const back = rows.filter((r) => r.returned);
+  const toVerify = rows.filter((r) => r.stage === 'submitted');
+  const toApprove = rows.filter((r) => r.stage === 'verified');
+  const waitIns = ins.filter((i) => lotStatus(i) === 'pending');
+  const tiles = [];
+  const role = user.role;
+  if (role === 'inspector' || role === 'admin') {
+    tiles.push({ n: waitIns.length, t: 'to inspect', d: 'Material waiting in Pending', to: '/inspections?status=pending', c: 'wait' });
+    tiles.push({ n: back.length, t: 'returned to you', d: 'Fix and submit again', to: '/approvals', c: back.length ? 'rej' : '' });
+    tiles.push({ n: keyIn.length - back.length < 0 ? 0 : keyIn.length - back.length, t: 'being keyed in', d: 'Continue where you stopped', to: '/inspections?status=pending', c: '' });
+  }
+  if (role === 'executive' || role === 'manager' || role === 'admin') tiles.push({ n: toVerify.length, t: 'to verify', d: 'Submitted by inspectors', to: '/approvals', c: 'fin' });
+  if (role === 'manager' || role === 'admin') tiles.push({ n: toApprove.length, t: 'to approve', d: 'Verified by executive', to: '/approvals', c: 'pass' });
+  const total = tiles.reduce((a, x) => a + x.n, 0);
+  return h('div', { className: 'mw no-print' },
+    h('div', { className: 'mw-hi' }, h('b', null, hi + (nm ? ', ' + nm : '')), h('span', null, total ? 'You have ' + total + ' thing' + (total === 1 ? '' : 's') + ' to do.' : 'You are all caught up.')),
+    h('div', { className: 'mw-tiles' }, tiles.map((x) => h(RR.Link, { key: x.t, to: x.to, className: 'mw-tile ' + (x.n ? 'has ' : '') + x.c }, h('b', null, h(CountUp, { value: x.n })), h('span', null, x.t), h('small', null, x.d)))),
+    h('button', { type: 'button', className: 'mw-search', onClick: () => window.dispatchEvent(new Event('iqc-open-search')) }, h(Icon, { n: 'search', size: 16 }), h('span', null, 'Find a part, lot, DO or supplier'), h('kbd', null, 'Ctrl K')));
+};
+
 export const DashboardTable = function DashboardTable() {
   const ins = useStore((s) => s.inspections);
   const catalog = useStore((s) => s.catalog);
@@ -623,6 +655,7 @@ export const DashboardTable = function DashboardTable() {
   return h('div', { className: 'space-y-5' },
     h(UI.PageTitle, { title: 'Dashboard', action: h(RR.Link, { to: '/inspections/new', className: 'fxc-btn fxc-btn-p' }, 'New receiving') }),
     h(BackupReminder),
+    h(MyWork, null),
     h('div', { className: 'dp-kpis' },
       kpi('Received', ins.length, '', 'all'), kpi('Pending', st.pending + st.progress, 'k-wait', 'pending'), kpi('Finished inspection', st.finished, 'k-fin', 'finished'),
       kpi('Complete', st.complete, 'k-pass', 'complete'), kpi('Rejected parts', rej, 'k-rej', 'rejected')),
@@ -678,7 +711,7 @@ export const InspectionsTable = function InspectionsTable() {
     h(UI.PageTitle, { title: 'Inspections', action: h(RR.Link, { to: '/inspections/new', className: 'fxc-btn fxc-btn-p' }, 'New receiving') }),
     h('div', { className: 'fxc-row' },
       h('input', { className: 'fxc-input fxc-search', value: q, onChange: (e) => setQ(e.target.value), placeholder: 'Search supplier, DO, part or lot number' }),
-      h('div', { className: 'fxc-seg' }, ['all', 'pending', 'finished', 'complete', 'rejected', 'recheck'].map((f) => h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f)))),
+      h('div', { className: 'fxc-seg fxc-seg-n' }, ['all', 'pending', 'finished', 'complete', 'rejected', 'recheck'].map((f) => { const n = ins.filter((i) => f === 'all' ? true : f === 'rejected' ? i.lines.some((l) => l.judgment === 'reject') : f === 'recheck' ? i.lines.some((l) => l.category === 'recheck') : f === 'pending' ? ['pending', 'progress'].includes(lotStatus(i)) : lotStatus(i) === f).length; return h('button', { key: f, type: 'button', className: filter === f ? 'on' : '', onClick: () => setFilter(f) }, f, h('em', null, n)); }))),
     h('p', { className: 'fxc-sub' }, list.length, ' of ', ins.length),
     packBtn(list),
     Tbl(['Date received', 'Date inspected', 'Supplier', 'DO number', 'Model', 'Parts', 'Status', 'Result'],
@@ -704,6 +737,7 @@ export const TopBar = function TopBar() {
     h('div', { className: 'fxc-top-clock', 'aria-live': 'off' },
       h('span', null, now.toLocaleDateString(loc, { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })),
       h('b', null, now.toLocaleTimeString(loc, { hour12: false }))),
+    h('button', { type: 'button', className: 'cp-btn', onClick: () => window.dispatchEvent(new Event('iqc-open-search')), 'aria-label': 'Quick search' }, h(Icon, { n: 'search', size: 16 }), h('span', null, 'Search'), h('kbd', null, 'Ctrl K')),
     h(Breadcrumbs, null));
 };
 

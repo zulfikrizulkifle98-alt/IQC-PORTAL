@@ -9,7 +9,7 @@ import { useStore } from '../store/useStore';
 import { realHist, approvedPatch, canApprove, canDiscard } from '../lib/specRev';
 
 const nameOf = (v) => (typeof v === 'string' ? v : v?.name || '');
-const Sig = ({ v }) => (v && v.sig ? <img src={v.sig} alt="" className="rev-sig" /> : null);
+const Sig = () => null;   // revisions show the name only, never a stamp (also hides stamps saved on older revisions)
 
 export default function RevisionPanel({ partKey, onClose }) {
   const { user } = useAuth();

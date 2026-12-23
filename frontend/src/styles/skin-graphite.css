@@ -58,3 +58,52 @@ html[data-skin="graphite"].fx-on .app-main table:not(.gt) tbody tr:hover,html[da
 html[data-skin="graphite"] .bg-wait-soft,html[data-skin="graphite"] .fxc-warn,html[data-skin="graphite"] .fxc-note{background:#fdf1de}
 html[data-skin="graphite"] .fxc-note{border-color:rgb(242 140 40/.5);color:#5a3a10}
 html[data-skin="graphite"][data-theme="dark"].fx-on .app-main table:not(.gt) tbody tr:hover{background-color:rgb(242 140 40/.10)}
+
+/* ---------- newer screens in the same graphite + orange look as the QMP portal ---------- */
+html[data-skin="graphite"] .splash{background:#f3f4f6;color:#1e2228}
+html[data-skin="graphite"] .splash-ring i,html[data-skin="graphite"] .wel-spin i{border-color:rgb(242 140 40/.2);border-top-color:#f28c28;border-right-color:#f28c28}
+html[data-skin="graphite"] .busy-bar{background:rgb(242 140 40/.18)}
+html[data-skin="graphite"] .busy-bar i{background:linear-gradient(90deg,#f28c28,#ffb15c,#f28c28)}
+html[data-skin="graphite"] .wel{background:radial-gradient(circle at 50% 40%,#ffffff,#e4e8ed);color:#1e2228}
+html[data-skin="graphite"] .wel-board{background:#fff;border-color:#2b2f36}
+html[data-skin="graphite"] .wel-clip{background:#2b2f36}
+html[data-skin="graphite"] .wel-clip::after{background:#fff}
+html[data-skin="graphite"] .wel-head,html[data-skin="graphite"] .wel-role{color:#b85c00}
+html[data-skin="graphite"] .wel-head small,html[data-skin="graphite"] .wel-sub{color:#68707c}
+html[data-skin="graphite"] .wel-box{stroke:#2b2f36}
+html[data-skin="graphite"] .wel-stamp{background:#fff}
+html[data-skin="graphite"] .wel-load{background:rgb(242 140 40/.18)}
+html[data-skin="graphite"] .wel-load i{background:linear-gradient(90deg,#f28c28,#ffb15c)}
+html[data-skin="graphite"][data-theme="dark"] .splash,html[data-skin="graphite"][data-theme="dark"] .wel{background:#14161a;color:#ecf0f3}
+html[data-skin="graphite"][data-theme="dark"] .wel{background:radial-gradient(circle at 50% 40%,#232830,#14161a)}
+html[data-skin="graphite"][data-theme="dark"] .wel-board{background:#1f2329;border-color:#cfd5dc}
+html[data-skin="graphite"][data-theme="dark"] .wel-clip{background:#cfd5dc}
+html[data-skin="graphite"][data-theme="dark"] .wel-clip::after{background:#1f2329}
+html[data-skin="graphite"][data-theme="dark"] .wel-box{stroke:#cfd5dc}
+html[data-skin="graphite"][data-theme="dark"] .wel-head,html[data-skin="graphite"][data-theme="dark"] .wel-role{color:#f5a24d}
+html[data-skin="graphite"][data-theme="dark"] .wel-stamp{background:#1f2329}
+html[data-skin="graphite"] .es-step.on{background:#2b2f36;border-color:#2b2f36}
+html[data-skin="graphite"] .es-step.on i{color:#2b2f36}
+html[data-skin="graphite"][data-theme="dark"] .es-step.on{background:#f28c28;border-color:#f28c28;color:#1e2228}
+html[data-skin="graphite"] .cp-btn:hover,html[data-skin="graphite"] .mw-search:hover{border-color:#f28c28;box-shadow:none}
+html[data-skin="graphite"] .cp-row.cp-on{background:rgb(242 140 40/.14)}
+html[data-skin="graphite"] .cp-k{background:#e8ebef;color:#3a4048}
+html[data-skin="graphite"] .mw-tile.has{border-left-color:#f28c28}
+html[data-skin="graphite"] .mw-tile.fin.has{border-left-color:#2a78d6}
+html[data-skin="graphite"] .mw-tile.pass.has{border-left-color:#2d7a58}
+html[data-skin="graphite"] .mw-tile.rej.has{border-left-color:#c93b3b}
+html[data-skin="graphite"] .mw-tile:hover{box-shadow:0 12px 24px -16px rgba(30,34,40,.6)}
+html[data-skin="graphite"] button.apl-row:hover{background:rgb(242 140 40/.08)}
+html[data-skin="graphite"] button.apl-row.apl-sel{background:rgb(242 140 40/.15);box-shadow:inset 4px 0 0 #f28c28}
+html[data-skin="graphite"] .apl-steps li.now i{background:#f28c28;color:#1e2228;box-shadow:0 0 0 4px rgb(242 140 40/.25)}
+html[data-skin="graphite"] .apl-open{background:#2b2f36}
+html[data-skin="graphite"][data-theme="dark"] .apl-open{background:#f28c28;color:#1e2228}
+html[data-skin="graphite"] .dp-list li.click:hover{background:rgb(242 140 40/.10)}
+html[data-skin="graphite"] .dp-kpi,html[data-skin="graphite"] .dp-panel,html[data-skin="graphite"] .mw{box-shadow:0 1px 2px rgba(30,34,40,.06),0 10px 24px -16px rgba(30,34,40,.35)}
+html[data-skin="graphite"] .stage-tag{background:#dbe9fb;color:#1e4273}
+html[data-skin="graphite"] .arr-open{background:#2b2f36}
+html[data-skin="graphite"][data-theme="dark"] .arr-open{background:#f28c28;color:#1e2228}
+/* colours only: keep the original moving background (blobs and particles), not the gears */
+html[data-skin="graphite"] #fx-bg .fx-par{display:block}
+html[data-skin="graphite"] #fx-bg #fx-cv{display:block}
+html[data-skin="graphite"] #fx-bg .fx-gears{display:none}

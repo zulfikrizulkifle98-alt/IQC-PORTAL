@@ -19,7 +19,7 @@ import { btnPrimary } from '../components/styles';
 export const approvedLines = (insp) => (insp.lines || []).map((line, idx) => ({ line, idx })).filter(({ line }) => line.category !== 'similar' && line.sheet && stageOf(line) === 'approved');
 
 // on screen: scale the form to the width of the box, so there is no blank white space around it (printing is scaled by lib/printFit.js)
-function FitSheet({ land, children }) {
+export function FitSheet({ land, children }) {
   const box = useRef(null);
   const [z, setZ] = useState(0.5);
   useLayoutEffect(() => {

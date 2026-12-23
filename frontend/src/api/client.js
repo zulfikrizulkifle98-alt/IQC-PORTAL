@@ -19,7 +19,20 @@ export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function request(method, path, body) {
+// Busy tracking for the progress bar: saving (POST/PUT/PATCH/DELETE) always counts, a read only when it is slow.
+// The background sync poll is a read, so it never flashes the bar.
+let inflight = 0;
+const announce = () => { try { window.dispatchEvent(new CustomEvent('iqc-busy', { detail: inflight })); } catch { /* ignore */ } };
+const track = async (method, run) => {
+  const slowOnly = method === 'GET';
+  let counted = false;
+  const t = setTimeout(() => { counted = true; inflight++; announce(); }, slowOnly ? 700 : 0);
+  try { return await run(); } finally { clearTimeout(t); if (counted) { inflight = Math.max(0, inflight - 1); announce(); } }
+};
+
+async function request(method, path, body) { return track(method, () => rawRequest(method, path, body)); }
+
+async function rawRequest(method, path, body) {
   const headers = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (getToken()) headers.Authorization = 'Bearer ' + getToken();

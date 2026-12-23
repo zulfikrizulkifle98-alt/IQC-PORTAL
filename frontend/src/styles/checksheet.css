@@ -51,3 +51,7 @@
 
 /* backing material: a straight line between the "Visual & Surface Appearance" title and the Sampling Standard row / sketch box */
 .iqc .section-h + .vis-split { border-top: 1px solid var(--line); }
+
+/* photo from Catalog: whole picture visible (not cropped), centred in its box */
+.iqc .sketch-side .photo { height: 100%; }
+.iqc .sketch-side .photo img { max-height: 230px; }

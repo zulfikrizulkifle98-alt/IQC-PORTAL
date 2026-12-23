@@ -6,6 +6,9 @@
  * Also provides useAuth() -> { user, logout } to any screen, and shows a small badge when saving fails or the
  * connection is lost (normal sync status is shown in the sidebar). Shows "session expired" on the login screen.
  */
+import BusyBar from '../components/BusyBar';
+import Splash from '../components/Splash';
+import Welcome from '../components/Welcome';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { api, getToken, setToken } from './client';
 import { startSync, stopSync, getSyncStatus, subscribeSync } from './sync';
@@ -35,6 +38,7 @@ export default function AuthGate({ children }) {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState('');
   const [info, setInfo] = useState('');
+  const [welcome, setWelcome] = useState(null);   // animation shown right after a successful sign-in
 
   const logout = useCallback(async () => {
     await stopSync({ clear: true });
@@ -50,6 +54,8 @@ export default function AuthGate({ children }) {
           const me = await api.get('/auth/me');
           await startSync();
           setUser(me.user);
+          // opening the portal in a new tab / browser session counts as signing in: play the welcome once
+          try { if (!sessionStorage.getItem('iqc-welcomed')) { sessionStorage.setItem('iqc-welcomed', '1'); setWelcome(me.user); } } catch { /* ignore */ }
         } catch (e) {
           if (e.status === 0) setBootError('Cannot reach the server. Check the connection and reload.');
           else setToken(null);
@@ -72,14 +78,18 @@ export default function AuthGate({ children }) {
     try { await startSync(); } catch (e) { setToken(null); throw e; }
     setInfo('');
     setUser(r.user);
+    try { sessionStorage.setItem('iqc-welcomed', '1'); } catch { /* ignore */ }
+    setWelcome(r.user);
   };
 
-  if (!ready) return <div style={{ padding: 24 }}>Loading...</div>;
-  if (!user) return <Login onSubmit={signIn} notice={bootError} info={info} />;
+  if (!ready) return <Splash />;
+  if (!user) return <><BusyBar /><Login onSubmit={signIn} notice={bootError} info={info} /></>;
   return (
     <AuthCtx.Provider value={{ user, logout, setUser }}>
       {children}
+      <BusyBar />
       <SyncBadge />
+      {welcome && <Welcome user={welcome} onDone={() => setWelcome(null)} />}
     </AuthCtx.Provider>
   );
 }

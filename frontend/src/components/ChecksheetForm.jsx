@@ -69,7 +69,7 @@ function ChecksheetForm({ info, spec, sheet }) {
   const fmt = formatOf(spec);
   // revision table: the revisions approved for this part (newest first, 5 rows as on the paper form), else the format's own table
   const revRows = (Array.isArray(spec.revisions) && spec.revisions.length ? spec.revisions.slice(0, 5) : fmt.revisions);
-  const revBy = (v) => (v && typeof v === 'object' ? <>{v.sig ? <img src={v.sig} alt="" className="rev-sig" /> : null}{v.name}</> : (v ?? ''));   // title, form number, revisions and layout of the part's checksheet format
+  const revBy = (v) => (v && typeof v === 'object' ? <>{v.name}</> : (v ?? ''));   // title, form number, revisions and layout of the part's checksheet format
   const lay = fmt.layout;
   const land = lay.orientation === 'landscape';   // fibre and backing material print on A4 landscape
   const dimOn = lay.dimensional !== false;        // backing material: appearance only
@@ -79,7 +79,8 @@ function ChecksheetForm({ info, spec, sheet }) {
   const baseRows = lay.pieceRows ?? MAX_PIECES / PIECES_PER_ROW;
   const pieceRowCount = Math.max(baseRows, Math.ceil(visual.n / PIECES_PER_ROW));
   const pieceRows = Array.from({ length: pieceRowCount }, (_, r) => Array.from({ length: PIECES_PER_ROW }, (_, c) => r * PIECES_PER_ROW + c + 1));
-  const photo = sheet.photo || spec.sketch || info.image;
+  // the photo uploaded in Catalog wins over an illustration read from an Excel form; a photo taken on this one sheet wins over both
+  const photo = sheet.photo || info.image || spec.sketch;
 
   // the four cells of one checkpoint: specification, OK, NG, result
   const cpCells = (cp) => {

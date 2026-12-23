@@ -10,12 +10,12 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, Package, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Package, X } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { useAuth } from '../api/authContext';
 import { isApplyingRemote } from '../api/sync';
 import { playChime } from '../lib/alertSound';
-import { sheetRows, waitingFor } from '../lib/approval';
+import { sheetRows, waitingFor, lastBy } from '../lib/approval';
 
 const MAX_SEEN = 600;
 const RECENT_MS = 3 * 24 * 3600 * 1000;
@@ -90,6 +90,34 @@ export default function ArrivalAlerts() {
     return useStore.subscribe((s) => { if (s.inspections !== last) { last = s.inspections; handle(s.inspections); } });
   }, [user && (user.id || user.username), user && user.role]);
 
+  // The inspector is told when a checksheet he/she submitted has been APPROVED by the manager
+  useEffect(() => {
+    if (!user || (user.role !== 'inspector' && user.role !== 'admin')) return undefined;
+    const akey = 'iqc-seen-approved-' + (user.id || user.username);
+    let aseen = null;
+    const handle = (list, initial) => {
+      if (!list.length) return;
+      if (!aseen) {
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem(akey) || 'null'); } catch (e) { stored = null; }
+        if (!stored) { aseen = new Set(sheetRows(list).filter((r) => r.stage === 'approved').map((r) => r.key)); try { localStorage.setItem(akey, JSON.stringify([...aseen])); } catch (e) { /* ignore */ } return; } // first time: no flood
+        aseen = new Set(stored);
+      }
+      const mine = (r) => { const sub = lastBy(r.line, 'submitted'); return user.role === 'admin' || (sub && sub.by === user.username); };
+      const fresh = sheetRows(list).filter((r) => r.stage === 'approved' && !aseen.has(r.key) && mine(r));
+      sheetRows(list).filter((r) => r.stage === 'approved').forEach((r) => aseen.add(r.key));
+      try { localStorage.setItem(akey, JSON.stringify([...aseen].slice(-MAX_SEEN))); } catch (e) { /* ignore */ }
+      if (!fresh.length) return;
+      if (!(initial || isApplyingRemote())) return;
+      playChime();
+      const mk = (r) => ({ id: 'ok' + r.key + Date.now(), type: 'approved', title: 'Checksheet approved', supplier: r.insp.supplier, doNumber: r.insp.doNumber, from: r.line.partNumber + ' ' + r.line.partName + ' · lot ' + (r.line.lotNumber || '-'), to: '/inspections/' + encodeURIComponent(r.insp.id) + '/sheet/' + r.idx, at: Date.now() });
+      setItems((cur) => [...fresh.slice(0, 4).map(mk), ...cur].slice(0, 6));
+    };
+    handle(useStore.getState().inspections, true);
+    let last = useStore.getState().inspections;
+    return useStore.subscribe((s) => { if (s.inspections !== last) { last = s.inspections; handle(s.inspections); } });
+  }, [user && (user.id || user.username), user && user.role]);
+
   useEffect(() => {
     if (!items.length) return undefined;
     const t = setTimeout(() => setItems((cur) => cur.filter((x) => Date.now() - x.at < 60000)), 61000);
@@ -101,12 +129,12 @@ export default function ArrivalAlerts() {
   return (
     <div className="arr-wrap no-print" role="status" aria-live="polite">
       {items.map((x) => (
-        <div className={'arr-pop' + (x.type === 'alert' ? ' alert-' + x.kind : '')} key={x.id}>
-          <div className="arr-ico">{x.type === 'alert' ? <AlertTriangle size={20} /> : <Package size={20} />}</div>
+        <div className={'arr-pop' + (x.type === 'alert' ? ' alert-' + x.kind : x.type === 'approved' ? ' alert-approved' : '')} key={x.id}>
+          <div className="arr-ico">{x.type === 'alert' ? <AlertTriangle size={20} /> : x.type === 'approved' ? <CheckCircle2 size={20} /> : <Package size={20} />}</div>
           <div className="arr-body">
-            <div className="arr-t">{x.type === 'alert' ? x.title : 'Material arrived'}</div>
+            <div className="arr-t">{x.type === 'alert' || x.type === 'approved' ? x.title : 'Material arrived'}</div>
             <div className="arr-s"><b>{x.supplier || 'Supplier'}</b>{x.doNumber ? ' · DO ' + x.doNumber : ''}</div>
-            <div className="arr-f">{x.type === 'alert' ? x.from : x.from + ' · ready for inspection'}</div>
+            <div className="arr-f">{x.type === 'alert' || x.type === 'approved' ? x.from : x.from + ' · ready for inspection'}</div>
             <div className="arr-act">
               <button type="button" className="arr-open" onClick={() => { close(x.id); nav(x.to || '/inspections/' + encodeURIComponent(x.id)); }}>Open</button>
               <button type="button" className="arr-dis" onClick={() => close(x.id)}>Dismiss</button>
